@@ -9,8 +9,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.jewelintory.app.data.AppDatabase
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.PhotoImportException
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.ui.EditViewModel
+import com.jewelintory.app.ui.photoErrorMessage
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -78,6 +80,15 @@ class EditViewModelTest {
         vm.importPhoto(Uri.fromFile(File(photos.dir, "fehlt.jpg")))
         waitUntil { vm.photoError != null }
         assertNull(vm.form.photoFile)
+        assertTrue(vm.photoError!!.contains("FileNotFoundException"))
+    }
+
+    @Test
+    fun `Fehlertext nennt die Ursache des Foto-Fehlers`() {
+        val reason = photoErrorMessage(PhotoImportException("Bildformat nicht lesbar (image/heic)"))
+        assertTrue(reason.startsWith("Das Foto konnte nicht geladen werden."))
+        assertTrue(reason.contains("image/heic"))
+        assertTrue(photoErrorMessage(SecurityException("keine Berechtigung")).contains("SecurityException"))
     }
 
     @Test
