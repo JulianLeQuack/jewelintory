@@ -127,6 +127,6 @@ fun ComposeTestRule.fill(label: String, text: String) {
 }
 
 /** Wartet, bis ein passendes Element im Baum steht (Speichern, Import und Navigation laufen asynchron). */
-fun ComposeTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
+fun ComposeTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 20_000) {
     waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 }

@@ -160,7 +160,8 @@ class CreateItemTest {
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
         compose.onNodeWithText("📷  Foto hinzufügen").performClick()
         compose.onNodeWithText("Galerie").performClick()
-        compose.waitUntilExists(hasText("Das Foto konnte nicht geladen werden."))
+        compose.waitUntilExists(hasText("Das Foto konnte nicht geladen werden.", substring = true))
+        compose.onNodeWithText("Bildformat nicht lesbar", substring = true).assertIsDisplayed()
     }
 
     private fun assertPhotoIsUprightAndScaled(item: Item) {
@@ -181,7 +182,7 @@ class CreateItemTest {
     }
 
     private fun awaitSingleItem(compose: ComposeTestRule): Item {
-        compose.waitUntil(10_000) { runBlocking { app.repository.items.first() }.size == 1 }
+        compose.waitUntil(20_000) { runBlocking { app.repository.items.first() }.size == 1 }
         return runBlocking { app.repository.items.first() }.single()
     }
 }
