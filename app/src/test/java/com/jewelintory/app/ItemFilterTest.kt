@@ -70,6 +70,15 @@ class ItemFilterTest {
     }
 
     @Test
+    fun `Suche findet Legierung ueber Kuerzel und Namen und die Masse`() {
+        val ring = Item(id = 5, name = "Ehering", type = "Ring", alloy = "GG", diameterMm = 17.2, ringSize = 54.0)
+        assertEquals(listOf(5L), listOf(ring).filtered("gelbgold", ItemFilter()).map { it.id })
+        assertEquals(listOf(5L), listOf(ring).filtered("gg", ItemFilter()).map { it.id })
+        assertEquals(listOf(5L), listOf(ring).filtered("17,2", ItemFilter()).map { it.id })
+        assertEquals(listOf(5L), listOf(ring).filtered("54", ItemFilter()).map { it.id })
+    }
+
+    @Test
     fun `Suche findet Karat-Gewicht in Karat und in Gramm`() {
         val stone = Item(id = 4, weightGrams = 0.5, weightUnit = "ct")
         assertEquals(listOf(4L), listOf(stone).filtered("2,5", ItemFilter()).map { it.id })

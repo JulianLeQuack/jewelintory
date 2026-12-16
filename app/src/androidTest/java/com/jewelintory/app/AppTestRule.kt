@@ -91,6 +91,23 @@ fun ComposeTestRule.pickFromMenu(option: String) {
     onNode(hasText(option) and hasAnyAncestor(isPopup())).performClick()
 }
 
+/** Tippt [typed] in ein Drop-down mit Suche und wählt dann [option] aus den Vorschlägen. */
+fun ComposeTestRule.choose(label: String, typed: String, option: String) {
+    onNodeWithText(label).performScrollTo().performTextInput(typed)
+    pickFromMenu(option)
+}
+
+/** Labels der Pflichtfelder im Formular. */
+const val NAME_LABEL = "Name * (z. B. Omas Perlenkette)"
+const val TYPE_LABEL = "Art * (tippen zum Suchen)"
+const val ALLOY_LABEL = "Legierung (z. B. GG, AG, Pt)"
+
+/** Füllt die Pflichtfelder Name und Art aus. */
+fun ComposeTestRule.fillRequired(name: String, typed: String = "Ring", type: String = "Ring") {
+    fill(NAME_LABEL, name)
+    choose(TYPE_LABEL, typed, type)
+}
+
 /** Antwortet auf alle Intents mit [action] (Kamera, Galerie, Dateidialoge), ohne eine andere App zu starten. */
 fun stubExternal(action: Matcher<Intent>, respond: (Intent) -> Instrumentation.ActivityResult) {
     Intents.intending(allOf(action, not(isInternal()))).respondWithFunction(respond)

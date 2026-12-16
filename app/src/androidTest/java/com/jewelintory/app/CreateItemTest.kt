@@ -9,15 +9,18 @@ import android.provider.MediaStore
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
@@ -42,12 +45,12 @@ class CreateItemTest {
     fun alleFelderSpeichernUndInListeUndFormularWiederfinden() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.fill("Name (z. B. Omas Perlenkette)", "Omas Perlenkette")
-        compose.fill("Art (z. B. Kette, Ring, Ohrringe)", "Kette")
-        compose.fill("Legierung (z. B. Gold, Silber, Platin)", "Gold")
+        compose.fillRequired("Omas Perlenkette", typed = "Ket", type = "Kette")
+        compose.choose(ALLOY_LABEL, "GG", "GG · Gelbgold")
         compose.fill("Karat (1 bis 24)", "18")
+        compose.onNodeWithText("Feingehalt 750").assertExists()
         compose.fill("Gewicht (g)", "5,5")
-        compose.fill("Kettenlänge (cm)", "42")
+        compose.fill("Länge (cm)", "42")
         compose.fill("Art der Steine", "Diamant")
         compose.fill("Herkunft (Ort, Person, Geschäft, Marke …)", "Wien")
         compose.fill("Wert (€)", "1200")
@@ -57,14 +60,17 @@ class CreateItemTest {
         // Auf der Karte nur Name, Art, Herkunft und Wert.
         compose.onNodeWithText("Kette").assertIsDisplayed()
         compose.onNodeWithText("Wien").assertIsDisplayed()
-        compose.onAllNodesWithText("Gold").assertCountEquals(0)
+        compose.onAllNodesWithText("GG", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Diamant").assertCountEquals(0)
         compose.onNodeWithText(formatEuro(1200.0)).assertIsDisplayed()
         compose.onNodeWithText("1 Artikel · ${formatEuro(1200.0)}").assertIsDisplayed()
 
         compose.onNodeWithText("Omas Perlenkette").performClick()
         compose.waitUntilExists(hasText("Artikel bearbeiten"))
-        compose.onNodeWithText("Name (z. B. Omas Perlenkette)").assertTextContains("Omas Perlenkette")
+        compose.onNodeWithText(NAME_LABEL).assertTextContains("Omas Perlenkette")
+        compose.onNodeWithText(TYPE_LABEL).assertTextContains("Kette")
+        compose.onNodeWithText(ALLOY_LABEL).assertTextContains("GG · Gelbgold")
+        compose.onNodeWithText("Länge (cm)").performScrollTo().assertTextContains("42")
         compose.onNodeWithText("Gewicht (g)").assertTextContains("5,5")
         compose.onNodeWithText("Wert (€)").performScrollTo().assertTextContains("1200")
     }
@@ -73,7 +79,7 @@ class CreateItemTest {
     fun gewichtInKaratWirdAlsCtGespeichertUndAngezeigt() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.fill("Name (z. B. Omas Perlenkette)", "Solitär")
+        compose.fillRequired("Solitär", typed = "Edel", type = "Edelstein (lose)")
         compose.onNodeWithText("Karat (ct)").performScrollTo().performClick()
         compose.fill("Gewicht (ct)", "2,5")
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
@@ -94,7 +100,7 @@ class CreateItemTest {
     fun kleinesGewicht0005gWirdNichtAls0gAngezeigt() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.fill("Name (z. B. Omas Perlenkette)", "Feingold")
+        compose.fillRequired("Feingold", typed = "Barr", type = "Barren")
         compose.fill("Gewicht (g)", "0,005")
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
 
@@ -118,24 +124,77 @@ class CreateItemTest {
             "Juwelier Meier, Kärntner Straße 12, 1010 Wien, Hochzeit 1998"
         )
         val heights = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.size.height }
-        assertEquals("Anzahl Eingabefelder", 9, heights.size)
+        // Name, Art, Legierung, Karat, Gewicht, sechs Maße (noch keine Art gewählt), Steine, Herkunft, Wert.
+        assertEquals("Anzahl Eingabefelder", 14, heights.size)
         assertEquals("Höhen der Eingabefelder: $heights", 1, heights.distinct().size)
     }
 
     @Test
-    fun leererArtikelWirdNichtGespeichert() {
+    fun nameUndArtSindPflichtfelder() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
-        compose.onNodeWithText("Bitte mindestens ein Feld ausfüllen oder ein Foto hinzufügen.").assertIsDisplayed()
+        compose.onNodeWithText("Bitte einen Namen eingeben").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bitte eine Art wählen").performScrollTo().assertIsDisplayed()
         assertTrue(runBlocking { app.repository.items.first() }.isEmpty())
+    }
+
+    @Test
+    fun artSucheSchlaegtVorUndAndereZeigtEigenenTextAufDerKarte() {
+        env.launch()
+        compose.onNodeWithContentDescription("Neuer Artikel").performClick()
+        compose.fill(NAME_LABEL, "Kamee")
+        compose.fill(TYPE_LABEL, "Oh")
+        compose.onNode(hasText("Ohrring") and hasAnyAncestor(isPopup())).assertExists()
+        compose.onNode(hasText("Ohrschmuck") and hasAnyAncestor(isPopup())).assertExists()
+        compose.onAllNodes(hasText("Kette") and hasAnyAncestor(isPopup())).assertCountEquals(0)
+        compose.pickFromMenu("Andere")
+        compose.fill("Eigene Art *", "Kameen-Anstecker")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+
+        compose.waitUntilExists(hasText("1 Artikel", substring = true))
+        compose.onNodeWithText("Kameen-Anstecker").assertIsDisplayed()
+        assertEquals("Kameen-Anstecker", runBlocking { app.repository.items.first() }.single().type)
+
+        // Beim Bearbeiten steht wieder "Andere" mit dem eigenen Text.
+        compose.onNodeWithText("Kamee").performClick()
+        compose.waitUntilExists(hasText("Artikel bearbeiten"))
+        compose.onNodeWithText(TYPE_LABEL).assertTextContains("Andere")
+        compose.onNodeWithText("Eigene Art *").assertTextContains("Kameen-Anstecker")
+    }
+
+    @Test
+    fun formularZeigtMasseJeNachArt() {
+        env.launch()
+        compose.onNodeWithContentDescription("Neuer Artikel").performClick()
+        compose.fillRequired("Ehering", typed = "Ring", type = "Ring")
+        listOf("Ringgröße (EU)", "Durchmesser (mm)", "Höhe (mm)", "Dicke (mm)").forEach {
+            compose.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+        }
+        compose.onAllNodesWithText("Länge (cm)").assertCountEquals(0)
+        compose.onAllNodesWithText("Breite (mm)").assertCountEquals(0)
+        compose.fill("Ringgröße (EU)", "54")
+        compose.fill("Durchmesser (mm)", "17,2")
+
+        // Wechsel zu Armreif: Ringgröße bleibt sichtbar, weil sie ausgefüllt ist.
+        compose.onNodeWithText(TYPE_LABEL).performScrollTo().performTextClearance()
+        compose.choose(TYPE_LABEL, "Armr", "Armreif")
+        compose.onNodeWithText("Ringgröße (EU)").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Länge (cm)").assertCountEquals(0)
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+
+        compose.waitUntilExists(hasText("1 Artikel", substring = true))
+        val item = runBlocking { app.repository.items.first() }.single()
+        assertEquals("Armreif", item.type)
+        assertEquals(54.0, item.ringSize!!, 0.0)
+        assertEquals(17.2, item.diameterMm!!, 0.0)
     }
 
     @Test
     fun ungueltigeZahlUndKaratAusserhalbMarkierenFeldUndSpeichernNicht() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.fill("Name (z. B. Omas Perlenkette)", "Ring")
+        compose.fillRequired("Ring")
         compose.fill("Karat (1 bis 24)", "25")
         compose.fill("Gewicht (g)", "abc")
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
@@ -156,7 +215,8 @@ class CreateItemTest {
 
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.onNodeWithText("📷  Foto hinzufügen").performClick()
+        compose.fillRequired("Mit Foto")
+        compose.onNodeWithText("📷  Foto hinzufügen").performScrollTo().performClick()
         compose.onNodeWithText("Galerie").performClick()
         compose.waitUntilExists(hasContentDescription("Foto des Artikels"))
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
@@ -179,7 +239,8 @@ class CreateItemTest {
 
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.onNodeWithText("📷  Foto hinzufügen").performClick()
+        compose.fillRequired("Mit Foto")
+        compose.onNodeWithText("📷  Foto hinzufügen").performScrollTo().performClick()
         compose.onNodeWithText("Kamera").performClick()
         compose.waitUntilExists(hasContentDescription("Foto des Artikels"))
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
@@ -200,7 +261,8 @@ class CreateItemTest {
 
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
-        compose.onNodeWithText("📷  Foto hinzufügen").performClick()
+        compose.fillRequired("Mit Foto")
+        compose.onNodeWithText("📷  Foto hinzufügen").performScrollTo().performClick()
         compose.onNodeWithText("Galerie").performClick()
         compose.waitUntilExists(hasText("Das Foto konnte nicht geladen werden.", substring = true))
         compose.onNodeWithText("Bildformat nicht lesbar", substring = true).assertIsDisplayed()
