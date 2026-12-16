@@ -4,12 +4,12 @@ Android-App zur Inventarisierung von Schmuck für den privaten Gebrauch: Artikel
 
 ## Stack
 Kotlin, Jetpack Compose mit Material 3, Room (lokale Datenbank, KSP), Coil (Bilder), Navigation Compose. Gradle mit Version Catalog (`gradle/libs.versions.toml`). minSdk 26, Zielplattform Android.
-Tests: JUnit 4 und Robolectric auf der JVM (`app/src/test`), keine Emulator-Tests. Formatierung: ktlint (festgepinntes JAR, `.editorconfig`), `make format` formatiert. Lint: Android Lint, Warnungen sind Fehler. Kotlin-Compilerwarnungen sind Fehler.
+Tests: JUnit 4 und Robolectric auf der JVM (`app/src/test`); zusätzlich Compose-UI-Tests auf einem Emulator (`app/src/androidTest`, nur PR-CI), weil Robolectric Bitmap, Fotoimport und Systemdialoge nur vortäuscht. Formatierung: ktlint (festgepinntes JAR, `.editorconfig`), `make format` formatiert. Lint: Android Lint, Warnungen sind Fehler. Kotlin-Compilerwarnungen sind Fehler.
 Release: Jeder Push auf `main` baut nach grüner CI per `.github/workflows/release.yml` eine signierte APK und legt ein GitHub Release an. Version = `VERSION` (major.minor) plus Patch. Der Signaturschlüssel liegt bewusst im Repo (`app/signing/`) und darf nicht ausgetauscht werden, sonst lassen sich Updates nicht über die alte Version installieren.
 Lokal ohne Android-SDK (z. B. Cloud-Threads) lässt sich nur `make format-check` ausführen; Lint, Tests und Build laufen in der CI.
 
 ## Befehle
-Nur über `make`: `setup`, `lint`, `format-check`, `test`, `build`. Vor jedem PR `make check` (alles, Ausgabe nur bei Fehlern).
+Nur über `make`: `setup`, `lint`, `format-check`, `test`, `build`, `test-ui` (Emulator-Tests in `app/src/androidTest`, laufen nur in der CI-Pipeline `emulator.yml`, nicht in `make check`). Vor jedem PR `make check` (alles, Ausgabe nur bei Fehlern).
 
 ## Ablauf
 SPEC.md → Code mit Tests → `make check` → PR. Nie in den Default-Branch pushen, nie mergen.

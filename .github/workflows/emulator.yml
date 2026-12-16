@@ -1,0 +1,50 @@
+name: Emulator tests
+# Compose-UI-Tests auf einem echten Android-Emulator (app/src/androidTest). Fangen, was Robolectric nicht sieht:
+# echte Bitmap-/EXIF-Verarbeitung, Room auf echtem SQLite, Systemdialoge (Kamera, Galerie, Dateien).
+# Läuft nur auf PRs (und manuell), nicht auf main: Jede Änderung kommt per PR, ein Merge ist also bereits geprüft,
+# und der Release bleibt schnell und unabhängig vom Emulator. Required status check für PRs: "Emulator tests".
+# Hardwarebeschleunigung: Linux-Runner von GitHub haben KVM, es muss nur für den Runner-User freigegeben werden.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: Emulator tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Animationen aus (Standard der Action), kein Snapshot, feste Systemabbild-Version.
+      # Ein einziger Wiederholungslauf fängt Emulator-Aussetzer ab; ein echter Fehler schlägt zweimal fehl.
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: make test-ui || make test-ui
+      - name: Show failed tests
+        if: failure()
+        run: |
+          grep -l -E "<(failure|error)" app/build/outputs/androidTest-results/connected/*/*.xml 2>/dev/null \
+            | xargs -r grep -h -A12 -E "<(failure|error)" | head -n 150
