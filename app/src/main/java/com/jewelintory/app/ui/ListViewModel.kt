@@ -9,6 +9,7 @@ import com.jewelintory.app.data.BackupReminder
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemFilter
 import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.PdfExporter
 import com.jewelintory.app.data.filterOptions
 import com.jewelintory.app.data.filtered
 import java.io.IOException
@@ -41,9 +42,10 @@ data class ListUiState(
 private const val TAG = "ListViewModel"
 
 class ListViewModel(
-    repository: ItemRepository,
+    private val repository: ItemRepository,
     private val backup: BackupManager,
-    private val reminder: BackupReminder
+    private val reminder: BackupReminder,
+    private val pdf: PdfExporter
 ) : ViewModel() {
     private val queryState = MutableStateFlow("")
     private val filterState = MutableStateFlow(ItemFilter())
@@ -119,6 +121,26 @@ class ListViewModel(
         }
         reminder.mark()
         "$exported Artikel exportiert"
+    }
+
+    /** Alle Artikel als druckbare PDF-Liste, neueste zuerst; [discard] wie bei [export]. */
+    fun exportPdf(open: () -> OutputStream?, discard: () -> Unit = {}) = runBackup {
+        val result = withContext(Dispatchers.IO) {
+            try {
+                val items = repository.items.first()
+                val stream = open() ?: throw BackupException("Die Datei konnte nicht angelegt werden.")
+                stream.use { pdf.write(items, it) }
+            } catch (e: Exception) {
+                try {
+                    discard()
+                } catch (cleanup: Exception) {
+                    Log.w(TAG, "Unvollständiges PDF konnte nicht gelöscht werden", cleanup)
+                }
+                throw e
+            }
+        }
+        val pages = if (result.pages == 1) "1 Seite" else "${result.pages} Seiten"
+        "${result.items} Artikel als PDF exportiert ($pages)"
     }
 
     fun restore(open: () -> InputStream?) = runBackup {

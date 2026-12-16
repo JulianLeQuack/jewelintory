@@ -80,6 +80,37 @@ class BackupManagerTest {
     }
 
     @Test
+    fun `Export und Wiederherstellung behalten alle Masse`() = runBlocking {
+        val dao = db.itemDao()
+        dao.upsert(
+            Item(
+                name = "Ehering",
+                type = "Ring",
+                alloy = "GG",
+                chainLengthCm = 1.5,
+                widthMm = 4.0,
+                heightMm = 5.5,
+                thicknessMm = 1.8,
+                diameterMm = 17.2,
+                ringSize = 54.0
+            )
+        )
+        val before = dao.getAll()
+        val file = export()
+        dao.deleteAll()
+        backup.restore(ByteArrayInputStream(file))
+        assertEquals(before, dao.getAll())
+    }
+
+    @Test
+    fun `negatives Mass wird abgelehnt`() {
+        val content = """{"format":"jewelintory","version":1,"items":[{"diameterMm":-1}]}"""
+        assertThrows(BackupException::class.java) {
+            runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
+        }
+    }
+
+    @Test
     fun `aeltere Sicherung ohne Name, Art und Einheit wird importiert`() = runBlocking {
         val content = """{"format":"jewelintory","version":1,"items":[{"id":1,"alloy":"Gold","weightGrams":5.5}]}"""
         backup.restore(ByteArrayInputStream(content.toByteArray()))
@@ -88,6 +119,8 @@ class BackupManagerTest {
         assertEquals("", item.type)
         assertEquals("g", item.weightUnit)
         assertEquals(5.5, item.weightGrams!!, 0.0)
+        assertNull(item.ringSize)
+        assertNull(item.diameterMm)
     }
 
     @Test

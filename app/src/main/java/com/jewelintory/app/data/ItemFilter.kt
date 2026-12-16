@@ -27,13 +27,14 @@ fun Item.matchesQuery(query: String): Boolean {
     val haystack = buildString {
         append(name.norm()).append(' ')
         append(type.norm()).append(' ')
-        append(alloy.norm()).append(' ')
+        // Kürzel und Name der Legierung ("gg · gelbgold"), damit beides gefunden wird.
+        append(alloyLabel(alloy).norm()).append(' ')
         append(stones.norm()).append(' ')
         append(origin.norm()).append(' ')
         karat?.let { append(it).append("k ").append(it).append(' ') }
         // Gewicht in Gramm und in der Einheit des Artikels (bei Karat also auch der angezeigte Wert).
         weightGrams?.let { grams -> listOf(grams, gramsToWeight(grams, weightUnit)).forEach { appendNumber(it) } }
-        listOfNotNull(chainLengthCm, value).forEach { appendNumber(it) }
+        (Measure.entries.mapNotNull { it.read(this@matchesQuery) } + listOfNotNull(value)).forEach { appendNumber(it) }
     }
     return words.all { haystack.contains(it) }
 }

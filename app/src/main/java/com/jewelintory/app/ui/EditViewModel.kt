@@ -12,9 +12,14 @@ import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
 import com.jewelintory.app.data.MAX_KARAT
+import com.jewelintory.app.data.Measure
+import com.jewelintory.app.data.OTHER_CHOICE
 import com.jewelintory.app.data.PhotoImportException
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.data.WEIGHT_UNIT_G
+import com.jewelintory.app.data.canonicalType
+import com.jewelintory.app.data.findAlloy
+import com.jewelintory.app.data.measuresFor
 import com.jewelintory.app.util.gramsToWeight
 import com.jewelintory.app.util.toDecimalOrNull
 import com.jewelintory.app.util.toInputText
@@ -25,59 +30,116 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Eingaben als Text. Art und Legierung sind der Text im Drop-down; bei "Andere" gilt der Freitext darunter. */
 data class EditForm(
     val photoFile: String? = null,
     val name: String = "",
     val type: String = "",
+    val otherType: String = "",
     val alloy: String = "",
+    val otherAlloy: String = "",
     val weight: String = "",
     val weightUnit: String = WEIGHT_UNIT_G,
-    val chainLength: String = "",
+    val measures: Map<Measure, String> = emptyMap(),
     val stones: String = "",
     val karat: String = "",
     val origin: String = "",
     val value: String = ""
-)
-
-data class EditErrors(
-    val weight: Boolean = false,
-    val chainLength: Boolean = false,
-    val karat: Boolean = false,
-    val value: Boolean = false,
-    val empty: Boolean = false
 ) {
-    val any: Boolean get() = weight || chainLength || karat || value || empty
+    val typeIsOther: Boolean get() = isOther(type)
+    val alloyIsOther: Boolean get() = isOther(alloy)
+
+    fun measure(m: Measure): String = measures[m].orEmpty()
+
+    fun withMeasure(m: Measure, text: String): EditForm = copy(measures = measures + (m to text))
+
+    /** Maße im Formular: die der gewählten Art, dazu alle bereits ausgefüllten, damit nichts verdeckt wird. */
+    val shownMeasures: List<Measure>
+        get() {
+            val forType = measuresFor(if (isOther(type)) "" else type)
+            return forType + Measure.entries.filter { it !in forType && measure(it).isNotBlank() }
+        }
 }
 
-/** Prüft das Formular. Gibt den fertigen Artikel zurück oder die Fehler. */
+data class EditErrors(
+    val name: Boolean = false,
+    val type: Boolean = false,
+    val otherType: Boolean = false,
+    val alloy: Boolean = false,
+    val weight: Boolean = false,
+    val measures: Set<Measure> = emptySet(),
+    val karat: Boolean = false,
+    val value: Boolean = false
+) {
+    val any: Boolean
+        get() = name || type || otherType || alloy || weight || measures.isNotEmpty() || karat || value
+}
+
+private fun isOther(text: String) = text.trim().equals(OTHER_CHOICE, ignoreCase = true)
+
+/** Prüft das Formular. Gibt den fertigen Artikel zurück oder die Fehler. Name und Art sind Pflicht. */
 fun EditForm.validate(base: Item): Pair<Item?, EditErrors> {
     val weightValue = weight.toDecimalOrNull()
-    val chainValue = chainLength.toDecimalOrNull()
+    val measureValues = Measure.entries.associateWith { measure(it).toDecimalOrNull() }
     val valueValue = value.toDecimalOrNull()
     val karatValue = karat.trim().toIntOrNull()
+    val typeValue = if (isOther(type)) otherType.trim() else canonicalType(type)
+    val alloyValue = when {
+        alloy.isBlank() -> ""
+        isOther(alloy) -> otherAlloy.trim()
+        else -> findAlloy(alloy)?.code
+    }
     val errors = EditErrors(
+        name = name.isBlank(),
+        type = !isOther(type) && typeValue == null,
+        otherType = isOther(type) && typeValue.isNullOrEmpty(),
+        alloy = alloyValue == null,
         weight = weight.isNotBlank() && weightValue == null,
-        chainLength = chainLength.isNotBlank() && chainValue == null,
+        measures = Measure.entries.filter { measure(it).isNotBlank() && measureValues[it] == null }.toSet(),
         karat = karat.isNotBlank() && (karatValue == null || karatValue !in 1..MAX_KARAT),
-        value = value.isNotBlank() && valueValue == null,
-        empty = photoFile == null &&
-            listOf(name, type, alloy, weight, chainLength, stones, karat, origin, value).all { it.isBlank() }
+        value = value.isNotBlank() && valueValue == null
     )
     if (errors.any) return null to errors
     val item = base.copy(
         photoFile = photoFile,
         name = name.trim(),
-        type = type.trim(),
-        alloy = alloy.trim(),
+        type = typeValue.orEmpty(),
+        alloy = alloyValue.orEmpty(),
         weightGrams = weightValue?.let { weightToGrams(it, weightUnit) },
         weightUnit = weightUnit,
-        chainLengthCm = chainValue,
+        chainLengthCm = measureValues[Measure.LENGTH],
+        widthMm = measureValues[Measure.WIDTH],
+        heightMm = measureValues[Measure.HEIGHT],
+        thicknessMm = measureValues[Measure.THICKNESS],
+        diameterMm = measureValues[Measure.DIAMETER],
+        ringSize = measureValues[Measure.RING_SIZE],
         stones = stones.trim(),
         karat = karatValue,
         origin = origin.trim(),
         value = valueValue
     )
     return item to errors
+}
+
+/** Formular zu einem gespeicherten Artikel. Art oder Legierung außerhalb der Liste erscheinen als "Andere". */
+fun Item.toEditForm(): EditForm {
+    val listedType = canonicalType(type)
+    val listedAlloy = findAlloy(alloy)
+    return EditForm(
+        photoFile = photoFile,
+        name = name,
+        type = listedType ?: if (type.isBlank()) "" else OTHER_CHOICE,
+        otherType = if (listedType == null) type.trim() else "",
+        alloy = listedAlloy?.label ?: if (alloy.isBlank()) "" else OTHER_CHOICE,
+        otherAlloy = if (listedAlloy == null) alloy.trim() else "",
+        weight = weightGrams?.let { gramsToWeight(it, weightUnit) }.toInputText(),
+        weightUnit = weightUnit,
+        measures = Measure.entries.mapNotNull { m -> m.read(this)?.let { m to it.toInputText() } }.toMap(),
+        stones = stones,
+        karat = karat?.toString().orEmpty(),
+        origin = origin,
+        value = value.toInputText()
+    )
 }
 
 /** Bleibt bei Neuaufbau und Prozess-Tod erhalten, damit Eingaben und Fotos nicht verloren gehen. */
@@ -97,10 +159,12 @@ private fun EditForm.toBundle(): Bundle = Bundle().apply {
     putString("photoFile", photoFile)
     putString("name", name)
     putString("type", type)
+    putString("otherType", otherType)
     putString("alloy", alloy)
+    putString("otherAlloy", otherAlloy)
     putString("weight", weight)
     putString("weightUnit", weightUnit)
-    putString("chainLength", chainLength)
+    measures.forEach { (m, text) -> putString("measure_${m.name}", text) }
     putString("stones", stones)
     putString("karat", karat)
     putString("origin", origin)
@@ -111,10 +175,12 @@ private fun Bundle.toEditForm(): EditForm = EditForm(
     photoFile = getString("photoFile"),
     name = getString("name").orEmpty(),
     type = getString("type").orEmpty(),
+    otherType = getString("otherType").orEmpty(),
     alloy = getString("alloy").orEmpty(),
+    otherAlloy = getString("otherAlloy").orEmpty(),
     weight = getString("weight").orEmpty(),
     weightUnit = getString("weightUnit") ?: WEIGHT_UNIT_G,
-    chainLength = getString("chainLength").orEmpty(),
+    measures = Measure.entries.mapNotNull { m -> getString("measure_${m.name}")?.let { m to it } }.toMap(),
     stones = getString("stones").orEmpty(),
     karat = getString("karat").orEmpty(),
     origin = getString("origin").orEmpty(),
@@ -162,23 +228,7 @@ class EditViewModel(
                     notFound = true
                 } else {
                     original = item
-                    if (restoredForm == null) {
-                        applyForm(
-                            EditForm(
-                                photoFile = item.photoFile,
-                                name = item.name,
-                                type = item.type,
-                                alloy = item.alloy,
-                                weight = item.weightGrams?.let { gramsToWeight(it, item.weightUnit) }.toInputText(),
-                                weightUnit = item.weightUnit,
-                                chainLength = item.chainLengthCm.toInputText(),
-                                stones = item.stones,
-                                karat = item.karat?.toString().orEmpty(),
-                                origin = item.origin,
-                                value = item.value.toInputText()
-                            )
-                        )
-                    }
+                    if (restoredForm == null) applyForm(item.toEditForm())
                 }
                 loaded = true
             }

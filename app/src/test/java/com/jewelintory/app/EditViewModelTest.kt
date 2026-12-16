@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.jewelintory.app.data.AppDatabase
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.Measure
 import com.jewelintory.app.data.PhotoImportException
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.ui.EditViewModel
@@ -94,10 +95,16 @@ class EditViewModelTest {
     @Test
     fun `Eingaben ueberstehen Prozess-Tod`() {
         val saved = SavedStateHandle()
-        viewModel(saved).update { it.copy(alloy = "Gold", weight = "5,5") }
+        viewModel(saved).update {
+            it.copy(type = "Andere", otherType = "Kamee", alloy = "Gold", weight = "5,5")
+                .withMeasure(Measure.DIAMETER, "17,2")
+        }
         val restored = viewModel(saved)
+        assertEquals("Andere", restored.form.type)
+        assertEquals("Kamee", restored.form.otherType)
         assertEquals("Gold", restored.form.alloy)
         assertEquals("5,5", restored.form.weight)
+        assertEquals("17,2", restored.form.measure(Measure.DIAMETER))
     }
 
     @Test
@@ -119,7 +126,7 @@ class EditViewModelTest {
     @Test
     fun `Doppeltipp auf Speichern legt den Artikel nur einmal an`() {
         val vm = viewModel(SavedStateHandle())
-        vm.update { it.copy(alloy = "Gold") }
+        vm.update { it.copy(name = "Kette", type = "Kette") }
         var done = 0
         vm.save { done++ }
         vm.save { done++ }
@@ -135,7 +142,7 @@ class EditViewModelTest {
     fun `ungueltiges Formular sperrt das Speichern nicht`() {
         val vm = viewModel(SavedStateHandle())
         vm.save {}
-        assertTrue(vm.errors.empty)
+        assertTrue(vm.errors.name && vm.errors.type)
         assertFalse(vm.busy)
     }
 }

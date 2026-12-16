@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -88,7 +89,25 @@ fun reminderPrefs(): SharedPreferences = app.getSharedPreferences(BackupReminder
 
 /** Wählt im offenen Drop-down-Menü den Eintrag [option] (nicht gleichnamigen Text in der Liste dahinter). */
 fun ComposeTestRule.pickFromMenu(option: String) {
-    onNode(hasText(option) and hasAnyAncestor(isPopup())).performClick()
+    // Lange Menüs (z. B. Arten) scrollen; der Eintrag muss sichtbar sein, sonst trifft der Klick daneben.
+    onNode(hasText(option) and hasAnyAncestor(isPopup())).performScrollTo().performClick()
+}
+
+/** Tippt [typed] in ein Drop-down mit Suche und wählt dann [option] aus den Vorschlägen. */
+fun ComposeTestRule.choose(label: String, typed: String, option: String) {
+    onNodeWithText(label).performScrollTo().performTextInput(typed)
+    pickFromMenu(option)
+}
+
+/** Labels der Pflichtfelder im Formular. */
+const val NAME_LABEL = "Name * (z. B. Omas Perlenkette)"
+const val TYPE_LABEL = "Art * (tippen zum Suchen)"
+const val ALLOY_LABEL = "Legierung (z. B. GG, AG, Pt)"
+
+/** Füllt die Pflichtfelder Name und Art aus. */
+fun ComposeTestRule.fillRequired(name: String, typed: String = "Ring", type: String = "Ring") {
+    fill(NAME_LABEL, name)
+    choose(TYPE_LABEL, typed, type)
 }
 
 /** Antwortet auf alle Intents mit [action] (Kamera, Galerie, Dateidialoge), ohne eine andere App zu starten. */
@@ -150,7 +169,8 @@ fun ComposeTestRule.fill(label: String, text: String) {
 fun ComposeTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 20_000) {
     try {
         waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
-    } catch (e: Exception) {
+    } catch (e: ComposeTimeoutException) {
+        // ComposeTimeoutException ist kein Exception, sondern ein Throwable: ohne diesen Fang fehlte der Baum im Log.
         val tree = onRoot(useUnmergedTree = true).printToString()
         throw AssertionError("Nicht gefunden: ${matcher.description}\n$tree", e)
     }

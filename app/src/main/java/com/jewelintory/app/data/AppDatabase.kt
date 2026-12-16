@@ -16,14 +16,23 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [Item::class], version = 2, exportSchema = true)
+/** Fügt die Maße hinzu; bestehende Artikel behalten alle Daten, neue Maße sind leer. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        listOf("widthMm", "heightMm", "thicknessMm", "diameterMm", "ringSize").forEach {
+            db.execSQL("ALTER TABLE items ADD COLUMN $it REAL")
+        }
+    }
+}
+
+@Database(entities = [Item::class], version = 3, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "jewelintory.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

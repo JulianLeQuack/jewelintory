@@ -98,6 +98,16 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
         }
     }
     val startExport = { exportLauncher.launch("jewelintory-${LocalDate.now()}.json") }
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportPdf(
+                open = { context.contentResolver.openOutputStream(uri) },
+                discard = { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            )
+        }
+    }
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> pendingRestore = uri }
@@ -122,6 +132,13 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                                 onClick = {
                                     menuOpen = false
                                     startExport()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Liste als PDF exportieren (.pdf)") },
+                                onClick = {
+                                    menuOpen = false
+                                    pdfLauncher.launch("jewelintory-${LocalDate.now()}.pdf")
                                 }
                             )
                             DropdownMenuItem(

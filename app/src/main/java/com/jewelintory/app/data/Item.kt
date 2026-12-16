@@ -9,13 +9,21 @@ data class Item(
     /** Dateiname im Foto-Verzeichnis der App, nicht der volle Pfad. */
     val photoFile: String? = null,
     val name: String = "",
-    /** Freitext, z. B. "Kette" oder "Ring". */
+    /** Art aus der Liste ([JEWELRY_TYPES]) oder bei "Andere" der eigene Text. */
     val type: String = "",
+    /** Kürzel aus [ALLOYS] (z. B. "GG") oder bei "Andere" der eigene Text. */
     val alloy: String = "",
     /** Gewicht immer in Gramm normalisiert; [weightUnit] bestimmt nur, wie es eingegeben und angezeigt wird. */
     val weightGrams: Double? = null,
     val weightUnit: String = WEIGHT_UNIT_G,
+    /** Länge in cm, z. B. einer Kette oder eines Armbands (Spaltenname aus Version 1). */
     val chainLengthCm: Double? = null,
+    val widthMm: Double? = null,
+    val heightMm: Double? = null,
+    val thicknessMm: Double? = null,
+    val diameterMm: Double? = null,
+    /** Ringgröße nach EU-Norm (Innenumfang in mm), z. B. 54. */
+    val ringSize: Double? = null,
     val stones: String = "",
     val karat: Int? = null,
     val origin: String = "",

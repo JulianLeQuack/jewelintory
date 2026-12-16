@@ -6,8 +6,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.jewelintory.app.data.AppDatabase
 import com.jewelintory.app.data.MIGRATION_1_2
+import com.jewelintory.app.data.MIGRATION_2_3
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Dasselbe wie der Robolectric-Test, aber mit dem echten SQLite und der echten Room-Schemaprüfung des Geräts. */
@@ -27,7 +29,11 @@ class MigrationInstrumentedTest {
             old.execSQL("INSERT INTO items VALUES (1, 'a.jpg', 'Gold', 5.5, NULL, 'Diamant', 18, 'Wien', 1200.0, 42)")
             old.version = 1
         }
-        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_1_2).build()
+        val db = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            name
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         try {
             val item = db.itemDao().getAll().single()
             assertEquals("Gold", item.alloy)
@@ -36,6 +42,7 @@ class MigrationInstrumentedTest {
             assertEquals("", item.name)
             assertEquals("", item.type)
             assertEquals("g", item.weightUnit)
+            assertNull(item.diameterMm)
         } finally {
             db.close()
             context.deleteDatabase(name)

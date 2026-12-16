@@ -25,11 +25,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,24 +44,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.jewelintory.app.data.ALLOYS
+import com.jewelintory.app.data.JEWELRY_TYPES
 import com.jewelintory.app.data.MAX_KARAT
+import com.jewelintory.app.data.Measure
+import com.jewelintory.app.data.OTHER_CHOICE
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.data.WEIGHT_UNITS
 import com.jewelintory.app.data.WEIGHT_UNIT_CT
+import com.jewelintory.app.data.finenessForKarat
+import com.jewelintory.app.data.suggest
 import com.jewelintory.app.ui.theme.DeepGreen
 import com.jewelintory.app.ui.theme.Gold
+import com.jewelintory.app.util.groupThousands
+import com.jewelintory.app.util.normalizeNumberInput
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,8 +136,27 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Field("Name (z. B. Omas Perlenkette)", form.name) { v -> viewModel.update { it.copy(name = v) } }
-            Field("Art (z. B. Kette, Ring, Ohrringe)", form.type) { v -> viewModel.update { it.copy(type = v) } }
+            Field(
+                label = "Name * (z. B. Omas Perlenkette)",
+                value = form.name,
+                error = errors.name,
+                errorText = "Bitte einen Namen eingeben"
+            ) { v -> viewModel.update { it.copy(name = v) } }
+            ChoiceField(
+                label = "Art * (tippen zum Suchen)",
+                value = form.type,
+                options = JEWELRY_TYPES,
+                error = errors.type,
+                errorText = if (form.type.isBlank()) "Bitte eine Art wählen" else "Bitte eine Art aus der Liste wählen"
+            ) { v -> viewModel.update { it.copy(type = v) } }
+            if (form.typeIsOther) {
+                Field(
+                    label = "Eigene Art *",
+                    value = form.otherType,
+                    error = errors.otherType,
+                    errorText = "Bitte die Art eingeben"
+                ) { v -> viewModel.update { it.copy(otherType = v) } }
+            }
             PhotoView(
                 photos = photos,
                 photoFile = form.photoFile,
@@ -134,14 +170,33 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
             viewModel.photoError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            Field("Legierung (z. B. Gold, Silber, Platin)", form.alloy) { v -> viewModel.update { it.copy(alloy = v) } }
+            ChoiceField(
+                label = "Legierung (z. B. GG, AG, Pt)",
+                value = form.alloy,
+                options = ALLOY_LABELS,
+                error = errors.alloy,
+                errorText = "Bitte eine Legierung aus der Liste wählen"
+            ) { v -> viewModel.update { it.copy(alloy = v) } }
+            if (form.alloyIsOther) {
+                Field("Eigene Legierung / Material", form.otherAlloy) { v ->
+                    viewModel.update { it.copy(otherAlloy = v) }
+                }
+            }
             Field(
                 label = "Karat (1 bis $MAX_KARAT)",
                 value = form.karat,
                 keyboard = KeyboardType.Number,
-                error = errors.karat
+                error = errors.karat,
+                hint = form.karat.trim().toIntOrNull()?.takeIf { it in 1..MAX_KARAT }
+                    ?.let { "Feingehalt ${finenessForKarat(it)}" }
             ) { v -> viewModel.update { it.copy(karat = v) } }
-            Field("Gewicht (${form.weightUnit})", form.weight, KeyboardType.Decimal, errors.weight) { v ->
+            Field(
+                label = "Gewicht (${form.weightUnit})",
+                value = form.weight,
+                keyboard = KeyboardType.Decimal,
+                error = errors.weight,
+                unit = form.weightUnit
+            ) { v ->
                 viewModel.update { it.copy(weight = v) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,19 +208,25 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                     )
                 }
             }
-            Field("Kettenlänge (cm)", form.chainLength, KeyboardType.Decimal, errors.chainLength) { v ->
-                viewModel.update { it.copy(chainLength = v) }
+            form.shownMeasures.forEach { m ->
+                Field(
+                    label = "${m.label} (${m.unit})",
+                    value = form.measure(m),
+                    keyboard = KeyboardType.Decimal,
+                    error = m in errors.measures,
+                    unit = m.unit.takeIf { m != Measure.RING_SIZE }
+                ) { v -> viewModel.update { it.withMeasure(m, v) } }
             }
             Field("Art der Steine", form.stones) { v -> viewModel.update { it.copy(stones = v) } }
             Field("Herkunft (Ort, Person, Geschäft, Marke …)", form.origin) { v ->
                 viewModel.update { it.copy(origin = v) }
             }
-            Field("Wert (€)", form.value, KeyboardType.Decimal, errors.value, last = true) { v ->
+            Field("Wert (€)", form.value, KeyboardType.Decimal, errors.value, last = true, unit = "€") { v ->
                 viewModel.update { it.copy(value = v) }
             }
-            if (errors.empty) {
+            if (errors.any) {
                 Text(
-                    "Bitte mindestens ein Feld ausfüllen oder ein Foto hinzufügen.",
+                    "Bitte die markierten Felder prüfen.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -226,6 +287,12 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
     }
 }
 
+private val ALLOY_LABELS = ALLOYS.map { it.label }
+
+/**
+ * Einzeiliges Eingabefeld. Zahlenfelder ([KeyboardType.Decimal]) zeigen schon beim Tippen Tausenderpunkte und
+ * die Einheit [unit] im Feld; im Formular steht die Zahl ohne Punkte. [KeyboardType.Number] erlaubt nur Ziffern.
+ */
 @Composable
 private fun Field(
     label: String,
@@ -233,16 +300,35 @@ private fun Field(
     keyboard: KeyboardType = KeyboardType.Text,
     error: Boolean = false,
     last: Boolean = false,
+    errorText: String = "Ungültige Eingabe",
+    hint: String? = null,
+    unit: String? = null,
     onChange: (String) -> Unit
 ) {
+    val supporting = if (error) errorText else hint
+    val decimal = keyboard == KeyboardType.Decimal
     OutlinedTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { text ->
+            onChange(
+                when (keyboard) {
+                    KeyboardType.Decimal -> normalizeNumberInput(text)
+                    KeyboardType.Number -> normalizeNumberInput(text, decimals = false)
+                    else -> text
+                }
+            )
+        },
         // Alle Felder einzeilig und gleich hoch; ein langes Label wird gekürzt statt umzubrechen.
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = if (unit != null) {
+            { Text(unit) }
+        } else {
+            null
+        },
+        visualTransformation = if (decimal) ThousandsTransformation else VisualTransformation.None,
         isError = error,
-        supportingText = if (error) {
-            { Text("Ungültige Eingabe") }
+        supportingText = if (supporting != null) {
+            { Text(supporting) }
         } else {
             null
         },
@@ -253,4 +339,74 @@ private fun Field(
         ),
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+/** Zeigt "1234567,5" als "1.234.567,5"; der Cursor springt dabei passend über die Punkte. */
+private object ThousandsTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val grouped = groupThousands(text.text)
+        return TransformedText(
+            AnnotatedString(grouped.shown),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int =
+                    grouped.toShown[offset.coerceIn(0, grouped.toShown.lastIndex)]
+
+                override fun transformedToOriginal(offset: Int): Int =
+                    grouped.toRaw[offset.coerceIn(0, grouped.toRaw.lastIndex)]
+            }
+        )
+    }
+}
+
+/**
+ * Drop-down mit Suche: Eintippen filtert die Liste ("Oh" → Ohrring …), "Andere" steht immer am Ende.
+ * Nach einer Auswahl zeigt das nächste Öffnen wieder alle Einträge.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceField(
+    label: String,
+    value: String,
+    options: List<String>,
+    error: Boolean,
+    errorText: String,
+    onChange: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(false) }
+    val shown = (if (typed) suggest(options, value) else options) + OTHER_CHOICE
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {
+                typed = true
+                expanded = true
+                onChange(it)
+            },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            isError = error,
+            supportingText = if (error) {
+                { Text(errorText) }
+            } else {
+                null
+            },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable)
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            shown.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = {
+                        typed = false
+                        expanded = false
+                        onChange(option)
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                )
+            }
+        }
+    }
 }
