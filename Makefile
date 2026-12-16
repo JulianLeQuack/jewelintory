@@ -1,9 +1,9 @@
 # Befehlsvertrag des Projekts: Claude, CI und Menschen rufen nur diese Targets auf.
 # Stack: Kotlin, Jetpack Compose, Gradle. Format-Prüfung mit ktlint (festgepinntes JAR von Maven Central).
 .RECIPEPREFIX = >
-.PHONY: setup lint format-check test build check format
+.PHONY: setup lint format-check test build schema-check check format
 
-CHECKS = lint format-check test build
+CHECKS = lint format-check test build schema-check
 
 GRADLE = ./gradlew --console=plain --no-daemon
 KTLINT_VERSION = 1.5.0
@@ -29,6 +29,10 @@ test:           ## Unit-Tests auf der JVM (Robolectric)
 
 build:          ## Debug-APK bauen (die signierte Release-APK baut der Release-Workflow)
 > @$(GRADLE) :app:assembleDebug
+
+schema-check:   ## Room-Schema aus dem Build muss eingecheckt sein (app/schemas)
+> @changes=$$(git status --porcelain -- app/schemas); \
+> if [ -n "$$changes" ]; then echo "Room-Schema geändert, app/schemas committen:"; echo "$$changes"; exit 1; fi
 
 check:          ## alles, was vor einem PR grün sein muss; Ausgabe nur bei Fehlern
 > @log=$$(mktemp); for t in $(CHECKS); do \

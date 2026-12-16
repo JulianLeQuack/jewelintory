@@ -1,10 +1,12 @@
 name: Release
 
-# Jeder Push auf main (also jeder gemergte PR) baut eine signierte Release-APK und veröffentlicht sie
-# als GitHub Release. Version = <VERSION>.<patch>: VERSION enthält major.minor (z. B. 1.0), der Patch
-# zählt pro major.minor ab 0 hoch. Signiert wird mit dem festen Schlüssel aus app/signing/.
+# Jeder Push auf main (also jeder gemergte PR) baut nach grüner CI eine signierte Release-APK und
+# veröffentlicht sie als GitHub Release. Version = <VERSION>.<patch>: VERSION enthält major.minor (z. B. 1.0),
+# der Patch zählt pro major.minor ab 0 hoch. Signiert wird mit dem festen Schlüssel aus app/signing/.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -18,12 +20,22 @@ concurrency:
 jobs:
   release:
     name: Signed APK release
+    # Nur nach erfolgreicher CI für einen Push auf main (nicht für PRs), oder manuell.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write # Release anlegen und APK hochladen
+    env:
+      # Genau der Commit, den die CI geprüft hat.
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false # gh nutzt GH_TOKEN; das Schreib-Token bleibt nicht im Checkout liegen
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -61,6 +73,6 @@ jobs:
           apk="jewelintory-$TAG.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           gh release create "$TAG" "$apk" \
-            --target "$GITHUB_SHA" \
+            --target "$RELEASE_SHA" \
             --title "Jewelintory $TAG" \
             --generate-notes

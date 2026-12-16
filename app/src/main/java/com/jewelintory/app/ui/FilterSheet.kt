@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,22 +32,89 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.jewelintory.app.data.ItemFilter
-import com.jewelintory.app.data.formatPlain
+import com.jewelintory.app.data.MAX_KARAT
 import com.jewelintory.app.util.toDecimalOrNull
+import com.jewelintory.app.util.toInputText
+
+/** Eingaben im Filter-Sheet als Text, wie sie in den Feldern stehen. */
+data class FilterForm(
+    val alloy: String = "",
+    val stones: String = "",
+    val origin: String = "",
+    val karatMin: String = "",
+    val karatMax: String = "",
+    val weightMin: String = "",
+    val weightMax: String = "",
+    val chainMin: String = "",
+    val chainMax: String = "",
+    val valueMin: String = "",
+    val valueMax: String = "",
+    val onlyWithPhoto: Boolean = false
+)
+
+data class FilterErrors(
+    val karat: Boolean = false,
+    val weight: Boolean = false,
+    val chain: Boolean = false,
+    val value: Boolean = false
+) {
+    val any: Boolean get() = karat || weight || chain || value
+}
+
+private class Range<T : Comparable<T>>(val min: T?, val max: T?, val error: Boolean)
+
+/** Leer heißt offen. Fehler: ungültige Zahl oder "von" größer als "bis". */
+private fun <T : Comparable<T>> range(min: String, max: String, parse: (String) -> T?): Range<T> {
+    val lo = min.takeIf { it.isNotBlank() }?.let(parse)
+    val hi = max.takeIf { it.isNotBlank() }?.let(parse)
+    val invalid = (min.isNotBlank() && lo == null) || (max.isNotBlank() && hi == null)
+    val reversed = lo != null && hi != null && lo > hi
+    return Range(lo, hi, invalid || reversed)
+}
+
+private fun parseKarat(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..MAX_KARAT }
+
+/** Prüft die Eingaben. Gibt den fertigen Filter zurück oder die Fehler. */
+fun FilterForm.validate(): Pair<ItemFilter?, FilterErrors> {
+    val karat = range(karatMin, karatMax, ::parseKarat)
+    val weight = range(weightMin, weightMax) { it.toDecimalOrNull() }
+    val chain = range(chainMin, chainMax) { it.toDecimalOrNull() }
+    val value = range(valueMin, valueMax) { it.toDecimalOrNull() }
+    val errors = FilterErrors(karat = karat.error, weight = weight.error, chain = chain.error, value = value.error)
+    if (errors.any) return null to errors
+    val filter = ItemFilter(
+        alloy = alloy.trim(),
+        stones = stones.trim(),
+        origin = origin.trim(),
+        karatMin = karat.min,
+        karatMax = karat.max,
+        weightMin = weight.min,
+        weightMax = weight.max,
+        chainMin = chain.min,
+        chainMax = chain.max,
+        valueMin = value.min,
+        valueMax = value.max,
+        onlyWithPhoto = onlyWithPhoto
+    )
+    return filter to errors
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterSheet(filter: ItemFilter, onApply: (ItemFilter) -> Unit, onDismiss: () -> Unit) {
-    var alloy by remember { mutableStateOf(filter.alloy) }
-    var stones by remember { mutableStateOf(filter.stones) }
-    var origin by remember { mutableStateOf(filter.origin) }
-    var karatMin by remember { mutableStateOf(filter.karatMin?.toString().orEmpty()) }
-    var karatMax by remember { mutableStateOf(filter.karatMax?.toString().orEmpty()) }
-    var weightMin by remember { mutableStateOf(filter.weightMin?.let(::formatPlain).orEmpty()) }
-    var weightMax by remember { mutableStateOf(filter.weightMax?.let(::formatPlain).orEmpty()) }
-    var valueMin by remember { mutableStateOf(filter.valueMin?.let(::formatPlain).orEmpty()) }
-    var valueMax by remember { mutableStateOf(filter.valueMax?.let(::formatPlain).orEmpty()) }
-    var onlyWithPhoto by remember { mutableStateOf(filter.onlyWithPhoto) }
+    var alloy by rememberSaveable { mutableStateOf(filter.alloy) }
+    var stones by rememberSaveable { mutableStateOf(filter.stones) }
+    var origin by rememberSaveable { mutableStateOf(filter.origin) }
+    var karatMin by rememberSaveable { mutableStateOf(filter.karatMin?.toString().orEmpty()) }
+    var karatMax by rememberSaveable { mutableStateOf(filter.karatMax?.toString().orEmpty()) }
+    var weightMin by rememberSaveable { mutableStateOf(filter.weightMin.toInputText()) }
+    var weightMax by rememberSaveable { mutableStateOf(filter.weightMax.toInputText()) }
+    var chainMin by rememberSaveable { mutableStateOf(filter.chainMin.toInputText()) }
+    var chainMax by rememberSaveable { mutableStateOf(filter.chainMax.toInputText()) }
+    var valueMin by rememberSaveable { mutableStateOf(filter.valueMin.toInputText()) }
+    var valueMax by rememberSaveable { mutableStateOf(filter.valueMax.toInputText()) }
+    var onlyWithPhoto by rememberSaveable { mutableStateOf(filter.onlyWithPhoto) }
+    var errors by remember { mutableStateOf(FilterErrors()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -65,9 +133,10 @@ fun FilterSheet(filter: ItemFilter, onApply: (ItemFilter) -> Unit, onDismiss: ()
             TextFilterField("Legierung", alloy) { alloy = it }
             TextFilterField("Art der Steine", stones) { stones = it }
             TextFilterField("Herkunft", origin) { origin = it }
-            RangeRow("Karat", karatMin, karatMax, KeyboardType.Number, { karatMin = it }, { karatMax = it })
-            RangeRow("Gewicht (g)", weightMin, weightMax, KeyboardType.Decimal, { weightMin = it }, { weightMax = it })
-            RangeRow("Wert (€)", valueMin, valueMax, KeyboardType.Decimal, { valueMin = it }, { valueMax = it })
+            RangeRow("Karat", karatMin, karatMax, errors.karat, { karatMin = it }, { karatMax = it }, integer = true)
+            RangeRow("Gewicht (g)", weightMin, weightMax, errors.weight, { weightMin = it }, { weightMax = it })
+            RangeRow("Kettenlänge (cm)", chainMin, chainMax, errors.chain, { chainMin = it }, { chainMax = it })
+            RangeRow("Wert (€)", valueMin, valueMax, errors.value, { valueMin = it }, { valueMax = it })
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -83,20 +152,22 @@ fun FilterSheet(filter: ItemFilter, onApply: (ItemFilter) -> Unit, onDismiss: ()
                 ) { Text("Zurücksetzen") }
                 Button(
                     onClick = {
-                        onApply(
-                            ItemFilter(
-                                alloy = alloy.trim(),
-                                stones = stones.trim(),
-                                origin = origin.trim(),
-                                karatMin = karatMin.trim().toIntOrNull(),
-                                karatMax = karatMax.trim().toIntOrNull(),
-                                weightMin = weightMin.toDecimalOrNull(),
-                                weightMax = weightMax.toDecimalOrNull(),
-                                valueMin = valueMin.toDecimalOrNull(),
-                                valueMax = valueMax.toDecimalOrNull(),
-                                onlyWithPhoto = onlyWithPhoto
-                            )
-                        )
+                        val (result, found) = FilterForm(
+                            alloy = alloy,
+                            stones = stones,
+                            origin = origin,
+                            karatMin = karatMin,
+                            karatMax = karatMax,
+                            weightMin = weightMin,
+                            weightMax = weightMax,
+                            chainMin = chainMin,
+                            chainMax = chainMax,
+                            valueMin = valueMin,
+                            valueMax = valueMax,
+                            onlyWithPhoto = onlyWithPhoto
+                        ).validate()
+                        errors = found
+                        if (result != null) onApply(result)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
@@ -125,26 +196,39 @@ private fun RangeRow(
     label: String,
     min: String,
     max: String,
-    keyboardType: KeyboardType,
+    error: Boolean,
     onMin: (String) -> Unit,
-    onMax: (String) -> Unit
+    onMax: (String) -> Unit,
+    integer: Boolean = false
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = min,
-            onValueChange = onMin,
-            label = { Text("$label von") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedTextField(
-            value = max,
-            onValueChange = onMax,
-            label = { Text("$label bis") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            modifier = Modifier.weight(1f)
-        )
+    val keyboardType = if (integer) KeyboardType.Number else KeyboardType.Decimal
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = min,
+                onValueChange = onMin,
+                label = { Text("$label von") },
+                singleLine = true,
+                isError = error,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = max,
+                onValueChange = onMax,
+                label = { Text("$label bis") },
+                singleLine = true,
+                isError = error,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (error) {
+            Text(
+                "Ungültige Zahl oder \"von\" größer als \"bis\"",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }

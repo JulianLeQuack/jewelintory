@@ -14,6 +14,16 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # Bewusst zurückgestellt, bis Kotlin (2.0.21) gezielt angehoben wird: Neuere Versionen dieser
+    # Bibliotheken verlangen ein neueres Kotlin bzw. passen nicht zum aktuellen Stand. Patches kommen weiter.
+    ignore:
+      - dependency-name: "org.jetbrains.kotlin*" # Kotlin-Plugins und kotlinx-coroutines
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "com.google.devtools.ksp"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "androidx.navigation:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "androidx.compose:compose-bom"
   # <<< ECOSYSTEMS
   - package-ecosystem: github-actions
     directory: "/"
