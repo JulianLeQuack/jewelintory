@@ -81,6 +81,25 @@ class CreateItemTest {
     }
 
     @Test
+    fun kleinesGewicht0005gWirdNichtAls0gAngezeigt() {
+        env.launch()
+        compose.onNodeWithContentDescription("Neuer Artikel").performClick()
+        compose.fill("Name (z. B. Omas Perlenkette)", "Feingold")
+        compose.fill("Gewicht (g)", "0,005")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+
+        compose.waitUntilExists(hasText("Feingold"))
+        val item = runBlocking { app.repository.items.first().single() }
+        assertEquals(0.005, item.weightGrams!!, 0.0)
+        compose.onAllNodesWithText("0 g", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("0,005 g", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithText("Feingold").performClick()
+        compose.waitUntilExists(hasText("Artikel bearbeiten"))
+        compose.onNodeWithText("Gewicht (g)").assertTextContains("0,005")
+    }
+
+    @Test
     fun leererArtikelWirdNichtGespeichert() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
