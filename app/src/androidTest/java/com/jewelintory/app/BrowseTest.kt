@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.util.formatEuro
 import kotlinx.coroutines.runBlocking
