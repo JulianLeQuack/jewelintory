@@ -1,9 +1,12 @@
 package com.jewelintory.app.ui
 
 import android.net.Uri
+import android.os.Bundle
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.Item
@@ -13,6 +16,7 @@ import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.util.toDecimalOrNull
 import com.jewelintory.app.util.toInputText
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,9 +70,44 @@ fun EditForm.validate(base: Item): Pair<Item?, EditErrors> {
     return item to errors
 }
 
-class EditViewModel(private val itemId: Long, private val repository: ItemRepository, private val photos: PhotoStore) :
-    ViewModel() {
-    var form by mutableStateOf(EditForm())
+/** Bleibt bei Neuaufbau und Prozess-Tod erhalten, damit Eingaben und Fotos nicht verloren gehen. */
+private const val KEY_FORM = "form"
+private const val KEY_PENDING_PHOTO = "pendingPhoto"
+private const val KEY_CAPTURE = "capture"
+private const val TAG = "EditViewModel"
+private const val PHOTO_ERROR = "Das Foto konnte nicht geladen werden."
+
+private fun EditForm.toBundle(): Bundle = Bundle().apply {
+    putString("photoFile", photoFile)
+    putString("alloy", alloy)
+    putString("weight", weight)
+    putString("chainLength", chainLength)
+    putString("stones", stones)
+    putString("karat", karat)
+    putString("origin", origin)
+    putString("value", value)
+}
+
+private fun Bundle.toEditForm(): EditForm = EditForm(
+    photoFile = getString("photoFile"),
+    alloy = getString("alloy").orEmpty(),
+    weight = getString("weight").orEmpty(),
+    chainLength = getString("chainLength").orEmpty(),
+    stones = getString("stones").orEmpty(),
+    karat = getString("karat").orEmpty(),
+    origin = getString("origin").orEmpty(),
+    value = getString("value").orEmpty()
+)
+
+class EditViewModel(
+    private val itemId: Long,
+    private val repository: ItemRepository,
+    private val photos: PhotoStore,
+    private val saved: SavedStateHandle = SavedStateHandle()
+) : ViewModel() {
+    private val restoredForm: EditForm? = saved.get<Bundle>(KEY_FORM)?.toEditForm()
+
+    var form by mutableStateOf(restoredForm ?: EditForm())
         private set
     var errors by mutableStateOf(EditErrors())
         private set
@@ -77,10 +116,20 @@ class EditViewModel(private val itemId: Long, private val repository: ItemReposi
     var notFound by mutableStateOf(false)
         private set
 
+    /** Speichern oder Löschen läuft; weitere Tipps werden ignoriert. */
+    var busy by mutableStateOf(false)
+        private set
+    var photoError by mutableStateOf<String?>(null)
+        private set
+
     private var original: Item? = null
 
     /** Neu aufgenommenes, noch nicht gespeichertes Foto. Wird verworfen, wenn nicht gespeichert wird. */
-    private var pendingPhoto: String? = null
+    private var pendingPhoto: String?
+        get() = saved[KEY_PENDING_PHOTO]
+        set(value) {
+            saved[KEY_PENDING_PHOTO] = value
+        }
     private var finished = false
 
     init {
@@ -91,37 +140,66 @@ class EditViewModel(private val itemId: Long, private val repository: ItemReposi
                     notFound = true
                 } else {
                     original = item
-                    form = EditForm(
-                        photoFile = item.photoFile,
-                        alloy = item.alloy,
-                        weight = item.weightGrams.toInputText(),
-                        chainLength = item.chainLengthCm.toInputText(),
-                        stones = item.stones,
-                        karat = item.karat?.toString().orEmpty(),
-                        origin = item.origin,
-                        value = item.value.toInputText()
-                    )
+                    if (restoredForm == null) {
+                        applyForm(
+                            EditForm(
+                                photoFile = item.photoFile,
+                                alloy = item.alloy,
+                                weight = item.weightGrams.toInputText(),
+                                chainLength = item.chainLengthCm.toInputText(),
+                                stones = item.stones,
+                                karat = item.karat?.toString().orEmpty(),
+                                origin = item.origin,
+                                value = item.value.toInputText()
+                            )
+                        )
+                    }
                 }
                 loaded = true
             }
         }
     }
 
+    private fun applyForm(value: EditForm) {
+        form = value
+        saved[KEY_FORM] = value.toBundle()
+    }
+
     fun update(transform: (EditForm) -> EditForm) {
-        form = transform(form)
+        applyForm(transform(form))
         errors = EditErrors()
     }
 
+    /** Legt die Datei für ein Kamerafoto an. Ihr Name übersteht Neuaufbau und Prozess-Tod. */
+    fun newCaptureFile(): File = photos.newCaptureFile().also { saved[KEY_CAPTURE] = it.name }
+
+    /** Ergebnis der Kamera: übernimmt das Foto oder räumt die leere Datei weg. */
+    fun onCaptureResult(taken: Boolean) {
+        val name = saved.remove<String>(KEY_CAPTURE) ?: return
+        val file = photos.captureFile(name)
+        if (taken) importPhoto(Uri.fromFile(file), deleteAfter = file) else file.delete()
+    }
+
     fun importPhoto(uri: Uri, deleteAfter: File? = null) {
+        photoError = null
         viewModelScope.launch {
-            val name = withContext(Dispatchers.IO) {
-                try {
-                    photos.importFromUri(uri)
-                } finally {
-                    deleteAfter?.delete()
+            val name = try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        photos.importFromUri(uri)
+                    } finally {
+                        deleteAfter?.delete()
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Foto-Import fehlgeschlagen", e)
+                null
             }
-            if (name != null) {
+            if (name == null) {
+                photoError = PHOTO_ERROR
+            } else {
                 photos.delete(pendingPhoto)
                 pendingPhoto = name
                 update { it.copy(photoFile = name) }
@@ -132,14 +210,17 @@ class EditViewModel(private val itemId: Long, private val repository: ItemReposi
     fun removePhoto() {
         photos.delete(pendingPhoto)
         pendingPhoto = null
+        photoError = null
         update { it.copy(photoFile = null) }
     }
 
     fun save(onDone: () -> Unit) {
+        if (busy) return
         val base = original ?: Item()
         val (item, found) = form.validate(base)
         errors = found
         if (item == null) return
+        busy = true
         viewModelScope.launch {
             repository.save(item, previousPhoto = original?.photoFile)
             finished = true
@@ -148,7 +229,9 @@ class EditViewModel(private val itemId: Long, private val repository: ItemReposi
     }
 
     fun delete(onDone: () -> Unit) {
+        if (busy) return
         val item = original ?: return
+        busy = true
         viewModelScope.launch {
             repository.delete(item)
             photos.delete(pendingPhoto)
@@ -159,5 +242,6 @@ class EditViewModel(private val itemId: Long, private val repository: ItemReposi
 
     override fun onCleared() {
         if (!finished) photos.delete(pendingPhoto)
+        saved.get<String>(KEY_CAPTURE)?.let { photos.captureFile(it).delete() }
     }
 }

@@ -1,6 +1,7 @@
 package com.jewelintory.app.ui
 
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,16 +74,21 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
 
-    var menuOpen by remember { mutableStateOf(false) }
-    var showFilter by remember { mutableStateOf(false) }
-    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    var pendingRestore by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null) viewModel.export { context.contentResolver.openOutputStream(uri) }
+        if (uri != null) {
+            viewModel.export(
+                open = { context.contentResolver.openOutputStream(uri) },
+                discard = { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            )
+        }
     }
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()

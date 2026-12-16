@@ -11,6 +11,8 @@ data class ItemFilter(
     val karatMax: Int? = null,
     val weightMin: Double? = null,
     val weightMax: Double? = null,
+    val chainMin: Double? = null,
+    val chainMax: Double? = null,
     val valueMin: Double? = null,
     val valueMax: Double? = null,
     val onlyWithPhoto: Boolean = false
@@ -23,6 +25,7 @@ data class ItemFilter(
             origin.isNotBlank(),
             karatMin != null || karatMax != null,
             weightMin != null || weightMax != null,
+            chainMin != null || chainMax != null,
             valueMin != null || valueMax != null,
             onlyWithPhoto
         ).count { it }
@@ -44,9 +47,11 @@ fun Item.matchesQuery(query: String): Boolean {
         append(stones.norm()).append(' ')
         append(origin.norm()).append(' ')
         karat?.let { append(it).append("k ").append(it).append(' ') }
-        weightGrams?.let { append(formatPlain(it)).append(' ') }
-        chainLengthCm?.let { append(formatPlain(it)).append(' ') }
-        value?.let { append(formatPlain(it)).append(' ') }
+        listOfNotNull(weightGrams, chainLengthCm, value).forEach { number ->
+            // Mit Punkt und mit Komma, so wie die App Zahlen anzeigt und annimmt.
+            val plain = formatPlain(number)
+            append(plain).append(' ').append(plain.replace('.', ',')).append(' ')
+        }
     }
     return words.all { haystack.contains(it) }
 }
@@ -57,6 +62,7 @@ fun Item.matches(filter: ItemFilter): Boolean =
         (filter.origin.isBlank() || origin.norm().contains(filter.origin.norm())) &&
         inRange(karat?.toDouble(), filter.karatMin?.toDouble(), filter.karatMax?.toDouble()) &&
         inRange(weightGrams, filter.weightMin, filter.weightMax) &&
+        inRange(chainLengthCm, filter.chainMin, filter.chainMax) &&
         inRange(value, filter.valueMin, filter.valueMax) &&
         (!filter.onlyWithPhoto || photoFile != null)
 

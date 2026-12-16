@@ -1,5 +1,6 @@
 package com.jewelintory.app.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.BackupException
@@ -11,6 +12,7 @@ import com.jewelintory.app.data.filtered
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,8 @@ data class ListUiState(
     val shownValue: Double = 0.0,
     val loading: Boolean = true
 )
+
+private const val TAG = "ListViewModel"
 
 class ListViewModel(repository: ItemRepository, private val backup: BackupManager) : ViewModel() {
     private val queryState = MutableStateFlow("")
@@ -61,11 +65,23 @@ class ListViewModel(repository: ItemRepository, private val backup: BackupManage
         filterState.value = filter
     }
 
-    /** [open] öffnet den Zielstrom, z. B. über den ContentResolver; der Aufruf läuft im Hintergrund. */
-    fun export(open: () -> OutputStream?) = runBackup {
+    /**
+     * [open] öffnet den Zielstrom, z. B. über den ContentResolver; der Aufruf läuft im Hintergrund.
+     * [discard] löscht die Zieldatei, wenn der Export scheitert, damit keine halbe Sicherung liegen bleibt.
+     */
+    fun export(open: () -> OutputStream?, discard: () -> Unit = {}) = runBackup {
         val exported = withContext(Dispatchers.IO) {
-            val stream = open() ?: throw BackupException("Die Datei konnte nicht angelegt werden.")
-            backup.export(stream)
+            try {
+                val stream = open() ?: throw BackupException("Die Datei konnte nicht angelegt werden.")
+                stream.use { backup.export(it) }
+            } catch (e: Exception) {
+                try {
+                    discard()
+                } catch (cleanup: Exception) {
+                    Log.w(TAG, "Unvollständige Sicherung konnte nicht gelöscht werden", cleanup)
+                }
+                throw e
+            }
         }
         "$exported Artikel exportiert"
     }
@@ -88,6 +104,11 @@ class ListViewModel(repository: ItemRepository, private val backup: BackupManage
                 e.message.orEmpty()
             } catch (e: IOException) {
                 "Dateizugriff fehlgeschlagen: ${e.message.orEmpty()}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Sicherung fehlgeschlagen", e)
+                "Fehler bei der Sicherung: ${e.message.orEmpty()}"
             } finally {
                 busyState.value = false
             }

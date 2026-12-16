@@ -5,7 +5,7 @@ Android-App zur Inventarisierung von Schmuck für den privaten Gebrauch: Artikel
 ## Stack
 Kotlin, Jetpack Compose mit Material 3, Room (lokale Datenbank, KSP), Coil (Bilder), Navigation Compose. Gradle mit Version Catalog (`gradle/libs.versions.toml`). minSdk 26, Zielplattform Android.
 Tests: JUnit 4 und Robolectric auf der JVM (`app/src/test`), keine Emulator-Tests. Formatierung: ktlint (festgepinntes JAR, `.editorconfig`), `make format` formatiert. Lint: Android Lint, Warnungen sind Fehler. Kotlin-Compilerwarnungen sind Fehler.
-Release: Jeder Push auf `main` baut per `.github/workflows/release.yml` eine signierte APK und legt ein GitHub Release an. Version = `VERSION` (major.minor) plus Patch. Der Signaturschlüssel liegt bewusst im Repo (`app/signing/`) und darf nicht ausgetauscht werden, sonst lassen sich Updates nicht über die alte Version installieren.
+Release: Jeder Push auf `main` baut nach grüner CI per `.github/workflows/release.yml` eine signierte APK und legt ein GitHub Release an. Version = `VERSION` (major.minor) plus Patch. Der Signaturschlüssel liegt bewusst im Repo (`app/signing/`) und darf nicht ausgetauscht werden, sonst lassen sich Updates nicht über die alte Version installieren.
 Lokal ohne Android-SDK (z. B. Cloud-Threads) lässt sich nur `make format-check` ausführen; Lint, Tests und Build laufen in der CI.
 
 ## Befehle

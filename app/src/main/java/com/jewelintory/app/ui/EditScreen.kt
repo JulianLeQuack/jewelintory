@@ -1,6 +1,5 @@
 package com.jewelintory.app.ui
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,7 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +53,6 @@ import com.jewelintory.app.data.MAX_KARAT
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.ui.theme.DeepGreen
 import com.jewelintory.app.ui.theme.Gold
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,18 +60,13 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
     val form = viewModel.form
     val errors = viewModel.errors
     val context = LocalContext.current
-    var showPhotoDialog by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var captureFile by remember { mutableStateOf<File?>(null) }
+    var showPhotoDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel.notFound) { if (viewModel.notFound) onClose() }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val file = captureFile
-        captureFile = null
-        if (file != null) {
-            if (taken) viewModel.importPhoto(Uri.fromFile(file), deleteAfter = file) else file.delete()
-        }
+        viewModel.onCaptureResult(taken)
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.importPhoto(uri)
@@ -131,6 +124,9 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                     .clip(RoundedCornerShape(20.dp))
                     .clickable { showPhotoDialog = true }
             )
+            viewModel.photoError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
             Field("Legierung (z. B. Gold, Silber, Platin)", form.alloy) { v -> viewModel.update { it.copy(alloy = v) } }
             Field(
                 label = "Karat (1 bis $MAX_KARAT)",
@@ -160,6 +156,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
             }
             Button(
                 onClick = { viewModel.save(onClose) },
+                enabled = !viewModel.busy,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.secondary,
                     contentColor = MaterialTheme.colorScheme.onSecondary
@@ -177,8 +174,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 Column {
                     TextButton(onClick = {
                         showPhotoDialog = false
-                        val file = photos.newCaptureFile()
-                        captureFile = file
+                        val file = viewModel.newCaptureFile()
                         camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
                     }) { Text("Kamera") }
                     TextButton(onClick = {

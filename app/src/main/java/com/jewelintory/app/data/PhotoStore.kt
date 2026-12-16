@@ -21,6 +21,9 @@ class PhotoStore(private val context: Context) {
 
     fun newCaptureFile(): File = File.createTempFile("capture_", ".jpg", captureDir)
 
+    /** Kamera-Datei zu einem Namen aus [newCaptureFile], z. B. nach Neuaufbau der App. */
+    fun captureFile(name: String): File = File(captureDir, File(name).name)
+
     fun delete(name: String?) {
         if (name != null) file(name).delete()
     }

@@ -10,12 +10,11 @@ class ItemRepository(private val dao: ItemDao, private val photos: PhotoStore) {
     suspend fun get(id: Long): Item? = dao.get(id)
 
     /** Speichert den Artikel; war vorher ein anderes Foto hinterlegt, wird dessen Datei gelöscht. */
-    suspend fun save(item: Item, previousPhoto: String?): Long {
-        val id = dao.upsert(item)
+    suspend fun save(item: Item, previousPhoto: String?) {
+        dao.upsert(item)
         if (previousPhoto != null && previousPhoto != item.photoFile) {
             withContext(Dispatchers.IO) { photos.delete(previousPhoto) }
         }
-        return id
     }
 
     suspend fun delete(item: Item) {

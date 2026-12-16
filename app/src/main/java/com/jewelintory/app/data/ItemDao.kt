@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -18,8 +19,9 @@ abstract class ItemDao {
     @Query("SELECT * FROM items WHERE id = :id")
     abstract suspend fun get(id: Long): Item?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    abstract suspend fun upsert(item: Item): Long
+    /** Legt neu an (id 0) oder aktualisiert in place, ohne die Zeile zu löschen. */
+    @Upsert
+    abstract suspend fun upsert(item: Item)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insertAll(items: List<Item>)

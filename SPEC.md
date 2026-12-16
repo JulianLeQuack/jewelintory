@@ -21,24 +21,29 @@ Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden m
 ### Artikel
 - Felder: Foto, Legierung, Karat (1 bis 24), Gewicht (g), Kettenlänge (cm), Art der Steine, Herkunft (Freitext: Ort, Person, Geschäft, Marke …), Wert (€).
 - Foto per Kamera oder Galerie, wird auf höchstens 1280 px lange Kante verkleinert und als JPEG im App-Speicher abgelegt. Foto lässt sich ersetzen oder entfernen.
+- Fehlerfall: Lässt sich ein Foto nicht lesen, erscheint ein Hinweis unter dem Foto; das bisherige Foto bleibt.
+- Eingaben und ein gerade aufgenommenes Foto bleiben erhalten, wenn Android die App beim Drehen oder im Hintergrund neu aufbaut.
 - Zahlen akzeptieren Komma und Punkt.
 - Fehlerfall: Ungültige Zahl oder Karat außerhalb 1 bis 24 markiert das Feld, es wird nicht gespeichert. Ein komplett leerer Artikel (ohne Foto) wird nicht gespeichert.
 - Zurückgehen ohne Speichern verwirft Änderungen und ein neu aufgenommenes Foto.
+- Mehrfaches Tippen auf Speichern oder Zurück wirkt nur einmal.
 - Löschen fragt nach und entfernt Artikel und Foto.
 
 ### Suche und Filter
-- Suchfeld durchsucht alle Felder gleichzeitig, ohne Groß-/Kleinschreibung; mehrere Wörter müssen alle vorkommen.
-- Filter (Sheet): Legierung, Steine, Herkunft (enthält), Karat, Gewicht und Wert (von/bis), nur mit Foto. Suche und Filter wirken zusammen. Die Zahl der aktiven Filter steht am Filter-Button.
+- Suchfeld durchsucht alle Felder gleichzeitig, ohne Groß-/Kleinschreibung; mehrere Wörter müssen alle vorkommen. Zahlen werden mit Komma und mit Punkt gefunden.
+- Filter (Sheet): Legierung, Steine, Herkunft (enthält), Karat, Gewicht, Kettenlänge und Wert (von/bis), nur mit Foto. Suche und Filter wirken zusammen. Die Zahl der aktiven Filter steht am Filter-Button.
+- Fehlerfall: Ungültige Zahl, Karat außerhalb 1 bis 24 oder "von" größer als "bis" markiert den Bereich, der Filter wird nicht übernommen.
 - Bereichsfilter schließen Artikel ohne den jeweiligen Wert aus.
 
 ### Export und Wiederherstellung
 - Menü oben rechts: "Sicherung exportieren (.json)" über den Systemdialog, Dateiname `jewelintory-<Datum>.json`.
 - Eine Datei enthält alle Artikel samt Fotos (Base64 eingebettet): ein einzelnes, überall kopierbares Backup. Format: `{"format":"jewelintory","version":1,"exportedAt":…,"items":[…]}`, wird als Datenstrom geschrieben und gelesen.
 - Wiederherstellen ersetzt den kompletten Bestand nach Rückfrage.
-- Fehlerfall: Keine gültige Sicherung, defekte Werte oder neuere Version: Fehlermeldung, bisheriger Bestand bleibt unverändert, keine Foto-Reste.
+- Fehlerfall: Keine gültige Sicherung, defekte Werte, doppelte Artikel-IDs oder neuere Version: Fehlermeldung, bisheriger Bestand bleibt unverändert, keine Foto-Reste.
+- Fehlerfall Export: Fehlermeldung, die angefangene Datei wird gelöscht.
 
 ### Release
-- Jeder Push auf main erzeugt ein GitHub Release `vMAJOR.MINOR.PATCH` mit signierter APK. `versionCode` ist die Run-Nummer.
+- Jeder Push auf main erzeugt nach grüner CI (Lint, Tests, Build) ein GitHub Release `vMAJOR.MINOR.PATCH` mit signierter APK. `versionCode` ist die Run-Nummer des Release-Workflows.
 
 ## Bewusst nicht enthalten
 - Cloud-Sync, Konten, mehrere Nutzer

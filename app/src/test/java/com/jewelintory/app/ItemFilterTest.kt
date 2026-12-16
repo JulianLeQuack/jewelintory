@@ -69,6 +69,18 @@ class ItemFilterTest {
     }
 
     @Test
+    fun `Suche findet Kommazahlen wie sie die App anzeigt`() {
+        assertEquals(listOf(1L), ids("5,5"))
+        assertEquals(listOf(1L), ids("5.5"))
+    }
+
+    @Test
+    fun `Filter nach Kettenlaenge`() {
+        assertEquals(listOf(2L), ids(filter = ItemFilter(chainMin = 40.0, chainMax = 50.0)))
+        assertEquals(emptyList<Long>(), ids(filter = ItemFilter(chainMax = 40.0)))
+    }
+
+    @Test
     fun `nur mit Foto`() {
         assertEquals(listOf(1L), ids(filter = ItemFilter(onlyWithPhoto = true)))
     }
@@ -82,5 +94,6 @@ class ItemFilterTest {
     fun `activeCount zaehlt gesetzte Filter`() {
         assertEquals(0, ItemFilter().activeCount)
         assertEquals(3, ItemFilter(alloy = "a", karatMin = 8, onlyWithPhoto = true).activeCount)
+        assertEquals(1, ItemFilter(chainMin = 40.0).activeCount)
     }
 }

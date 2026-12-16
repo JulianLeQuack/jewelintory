@@ -70,6 +70,9 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
         } catch (e: Exception) {
             newPhotos.forEach { photos.delete(it) }
             throw if (e is BackupException || e is CancellationException) e else BackupException(INVALID_FILE)
+        } catch (e: OutOfMemoryError) {
+            newPhotos.forEach { photos.delete(it) }
+            throw BackupException("Die Sicherung enthält ein zu großes Foto.")
         }
     }
 
@@ -98,6 +101,9 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
             r.endObject()
         }
         if (!formatOk) throw BackupException(INVALID_FILE)
+        // Doppelte IDs würden sich beim Einfügen gegenseitig ersetzen und Fotos verwaisen lassen.
+        val ids = items.map { it.id }.filter { it != 0L }
+        if (ids.size != ids.toSet().size) throw BackupException(INVALID_FILE)
         return items
     }
 
