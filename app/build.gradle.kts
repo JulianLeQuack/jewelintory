@@ -16,6 +16,7 @@ android {
         // Der Release-Workflow übergibt -PversionCode und -PversionName; lokal gelten die Standardwerte.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("versionName").orNull ?: "1.0.0-dev"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Release-Signatur mit festem Schlüssel im Repository (wie beim Coffee Tracker): Jede Version
@@ -100,4 +101,12 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    // Emulator-Tests (app/src/androidTest): Compose-UI-Tests, Intents stubben Kamera, Galerie und Dateidialoge.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.espresso.intents)
+    androidTestImplementation(libs.kotlinx.coroutines.android)
 }

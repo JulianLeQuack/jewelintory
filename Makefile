@@ -1,7 +1,7 @@
 # Befehlsvertrag des Projekts: Claude, CI und Menschen rufen nur diese Targets auf.
 # Stack: Kotlin, Jetpack Compose, Gradle. Format-Prüfung mit ktlint (festgepinntes JAR von Maven Central).
 .RECIPEPREFIX = >
-.PHONY: setup lint format-check test build check format
+.PHONY: setup lint format-check test test-ui build check format
 
 CHECKS = lint format-check test build
 
@@ -27,8 +27,11 @@ format-check:   ## Formatierung prüfen, ohne zu ändern
 test:           ## Unit-Tests auf der JVM (Robolectric)
 > @$(GRADLE) :app:testDebugUnitTest
 
-build:          ## Debug-APK bauen (die signierte Release-APK baut der Release-Workflow)
-> @$(GRADLE) :app:assembleDebug
+test-ui:        ## Emulator-Tests (app/src/androidTest); braucht einen laufenden Emulator, läuft in der CI (emulator.yml)
+> @$(GRADLE) :app:connectedDebugAndroidTest
+
+build:          ## Debug-APK und Emulator-Testcode bauen (die signierte Release-APK baut der Release-Workflow)
+> @$(GRADLE) :app:assembleDebug :app:assembleDebugAndroidTest
 
 check:          ## alles, was vor einem PR grün sein muss; Ausgabe nur bei Fehlern
 > @log=$$(mktemp); for t in $(CHECKS); do \
