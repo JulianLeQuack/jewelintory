@@ -1,9 +1,8 @@
 package com.jewelintory.app
 
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -13,10 +12,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.dp
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.util.formatEuro
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,11 +71,14 @@ class BrowseTest {
     }
 
     @Test
-    fun obenRechtsSicherungAlsSpeichernSymbolUndGrossesPlus() {
+    fun obenRechtsSicherungUndPlusSindGleichGross() {
         env.launch()
         compose.waitUntilExists(hasText("3 Artikel", substring = true))
         compose.onAllNodesWithContentDescription("Mehr").assertCountEquals(0)
-        compose.onNodeWithContentDescription("Neuer Artikel").assertHeightIsAtLeast(44.dp).assertWidthIsAtLeast(44.dp)
+        val plus = compose.onNodeWithContentDescription("Neuer Artikel").getBoundsInRoot()
+        val save = compose.onNodeWithContentDescription("Sicherung").getBoundsInRoot()
+        assertEquals("Plus und Sicherung gleich hoch", save.height.value, plus.height.value, 0.5f)
+        assertEquals("Plus und Sicherung gleich breit", save.width.value, plus.width.value, 0.5f)
         compose.onNodeWithContentDescription("Sicherung").performClick()
         compose.onNodeWithText("Sicherung exportieren (.json)").assertIsDisplayed()
         compose.onNodeWithText("Sicherung wiederherstellen").assertIsDisplayed()
