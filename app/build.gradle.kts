@@ -56,8 +56,10 @@ android {
     lint {
         warningsAsErrors = true
         abortOnError = true
+        textReport = true
+        textOutput = file("stdout")
         // Hängen vom Datum bzw. vom Netz ab und würden CI zufällig rot färben (Dependabot kümmert sich).
-        disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
     }
 
     packaging {
