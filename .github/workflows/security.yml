@@ -105,5 +105,5 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
-      - run: ./gradlew :app:assembleDebug --info
+      - run: ./gradlew :app:assembleDebug
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
