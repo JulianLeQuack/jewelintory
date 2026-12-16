@@ -23,7 +23,9 @@ fun AppNavigation() {
     NavHost(navController = navController, startDestination = LIST) {
         composable(LIST) { entry ->
             val viewModel: ListViewModel = viewModel(
-                factory = viewModelFactory { initializer { ListViewModel(app.repository, app.backup) } }
+                factory = viewModelFactory {
+                    initializer { ListViewModel(app.repository, app.backup, app.backupReminder) }
+                }
             )
             ListScreen(
                 viewModel = viewModel,

@@ -47,7 +47,7 @@ class BackupTest {
 
         env.launch()
         compose.waitUntilExists(hasText("2 Artikel", substring = true))
-        compose.onNodeWithContentDescription("Mehr").performClick()
+        compose.onNodeWithContentDescription("Sicherung").performClick()
         compose.onNodeWithText("Sicherung exportieren (.json)").performClick()
         compose.waitUntilExists(hasText("2 Artikel exportiert"))
         assertTrue("Sicherungsdatei fehlt", backup.isFile)
@@ -56,7 +56,7 @@ class BackupTest {
         // Bestand leeren, dann aus der Datei wiederherstellen.
         runBlocking { app.repository.items.first().forEach { app.repository.delete(it) } }
         compose.waitUntilExists(hasText("Noch keine Artikel.", substring = true))
-        compose.onNodeWithContentDescription("Mehr").performClick()
+        compose.onNodeWithContentDescription("Sicherung").performClick()
         compose.onNodeWithText("Sicherung wiederherstellen").performClick()
         compose.onNodeWithText("Wiederherstellen").performClick()
         compose.waitUntilExists(hasText("2 Artikel wiederhergestellt"))
@@ -78,7 +78,7 @@ class BackupTest {
 
         env.launch()
         compose.waitUntilExists(hasText("Bleibt"))
-        compose.onNodeWithContentDescription("Mehr").performClick()
+        compose.onNodeWithContentDescription("Sicherung").performClick()
         compose.onNodeWithText("Sicherung wiederherstellen").performClick()
         compose.onNodeWithText("Wiederherstellen").performClick()
         compose.waitUntilExists(hasText("Die Datei ist keine lesbare Jewelintory-Sicherung."))

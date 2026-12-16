@@ -4,16 +4,21 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
@@ -26,6 +31,7 @@ import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
 import androidx.test.espresso.intent.rule.IntentsRule
+import com.jewelintory.app.data.BackupReminder
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -73,7 +79,16 @@ class AppTestRule : TestRule {
     private fun wipe() = runBlocking {
         app.repository.items.first().forEach { app.repository.delete(it) }
         app.photos.clearAll()
+        // Frische Frist für die Sicherungs-Erinnerung: Ohne eigenen Zeitpunkt erscheint der Dialog nicht.
+        reminderPrefs().edit().clear().commit()
     }
+}
+
+fun reminderPrefs(): SharedPreferences = app.getSharedPreferences(BackupReminder.PREFS_NAME, Context.MODE_PRIVATE)
+
+/** Wählt im offenen Drop-down-Menü den Eintrag [option] (nicht gleichnamigen Text in der Liste dahinter). */
+fun ComposeTestRule.pickFromMenu(option: String) {
+    onNode(hasText(option) and hasAnyAncestor(isPopup())).performClick()
 }
 
 /** Antwortet auf alle Intents mit [action] (Kamera, Galerie, Dateidialoge), ohne eine andere App zu starten. */

@@ -1,48 +1,19 @@
 package com.jewelintory.app.data
 
 import com.jewelintory.app.util.gramsToWeight
+import java.text.Collator
 import java.util.Locale
 
-/** Filter über die Artikelfelder. Leere Felder filtern nicht. Textfelder: "enthält", ohne Groß-/Kleinschreibung. */
-data class ItemFilter(
-    val name: String = "",
-    val type: String = "",
-    val alloy: String = "",
-    val stones: String = "",
-    val origin: String = "",
-    val karatMin: Int? = null,
-    val karatMax: Int? = null,
-    val weightMin: Double? = null,
-    val weightMax: Double? = null,
-    val chainMin: Double? = null,
-    val chainMax: Double? = null,
-    val valueMin: Double? = null,
-    val valueMax: Double? = null,
-    val onlyWithPhoto: Boolean = false
-) {
-    /** Anzahl gesetzter Filter, für die Anzeige am Filter-Button. */
-    val activeCount: Int
-        get() = listOf(
-            name.isNotBlank(),
-            type.isNotBlank(),
-            alloy.isNotBlank(),
-            stones.isNotBlank(),
-            origin.isNotBlank(),
-            karatMin != null || karatMax != null,
-            weightMin != null || weightMax != null,
-            chainMin != null || chainMax != null,
-            valueMin != null || valueMax != null,
-            onlyWithPhoto
-        ).count { it }
+/**
+ * Filter nach Art und Herkunft. Leer filtert nicht. Ein gesetzter Wert passt, wenn das Feld des Artikels
+ * gleich ist, ohne Groß-/Kleinschreibung und ohne Leerzeichen am Rand (Auswahl aus [filterOptions]).
+ */
+data class ItemFilter(val type: String = "", val origin: String = "") {
+    /** Anzahl gesetzter Filter. */
+    val activeCount: Int get() = listOf(type, origin).count { it.isNotBlank() }
 }
 
 private fun String.norm(): String = trim().lowercase(Locale.ROOT)
-
-private fun inRange(value: Double?, min: Double?, max: Double?): Boolean {
-    if (min == null && max == null) return true
-    if (value == null) return false
-    return (min == null || value >= min) && (max == null || value <= max)
-}
 
 // Mit Punkt und mit Komma, so wie die App Zahlen anzeigt und annimmt.
 private fun StringBuilder.appendNumber(number: Double) {
@@ -67,16 +38,18 @@ fun Item.matchesQuery(query: String): Boolean {
     return words.all { haystack.contains(it) }
 }
 
-fun Item.matches(filter: ItemFilter): Boolean = (filter.name.isBlank() || name.norm().contains(filter.name.norm())) &&
-    (filter.type.isBlank() || type.norm().contains(filter.type.norm())) &&
-    (filter.alloy.isBlank() || alloy.norm().contains(filter.alloy.norm())) &&
-    (filter.stones.isBlank() || stones.norm().contains(filter.stones.norm())) &&
-    (filter.origin.isBlank() || origin.norm().contains(filter.origin.norm())) &&
-    inRange(karat?.toDouble(), filter.karatMin?.toDouble(), filter.karatMax?.toDouble()) &&
-    inRange(weightGrams, filter.weightMin, filter.weightMax) &&
-    inRange(chainLengthCm, filter.chainMin, filter.chainMax) &&
-    inRange(value, filter.valueMin, filter.valueMax) &&
-    (!filter.onlyWithPhoto || photoFile != null)
+private fun sameValue(value: String, wanted: String) = wanted.isBlank() || value.norm() == wanted.norm()
+
+fun Item.matches(filter: ItemFilter): Boolean = sameValue(type, filter.type) && sameValue(origin, filter.origin)
+
+/**
+ * Auswahl für ein Filter-Drop-down: alle vorhandenen, nicht leeren Werte eines Feldes, ohne Leerzeichen am Rand,
+ * Dubletten ohne Rücksicht auf Groß-/Kleinschreibung zusammengefasst (die erste Schreibweise gewinnt), alphabetisch.
+ */
+fun List<Item>.filterOptions(field: (Item) -> String): List<String> = map { field(it).trim() }
+    .filter { it.isNotEmpty() }
+    .distinctBy { it.norm() }
+    .sortedWith(Collator.getInstance(Locale.GERMANY))
 
 fun List<Item>.filtered(query: String, filter: ItemFilter): List<Item> =
     filter { it.matchesQuery(query) && it.matches(filter) }

@@ -1,10 +1,7 @@
 package com.jewelintory.app.util
 
 import com.jewelintory.app.data.WEIGHT_UNIT_CT
-import com.jewelintory.app.data.WEIGHT_UNIT_G
 import com.jewelintory.app.data.formatPlain
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -37,12 +34,5 @@ fun gramsToWeight(grams: Double, unit: String): Double = if (unit == WEIGHT_UNIT
 } else {
     grams
 }
-
-/** Gewicht in der Einheit des Artikels, ungerundet, z. B. "5,5 g", "0,005 g" oder "2,5 ct". */
-fun formatWeight(grams: Double, unit: String = WEIGHT_UNIT_G): String =
-    gramsToWeight(grams, unit).let { formatPlain(it).replace('.', ',') } + " " + unit
-
-fun formatLength(centimeters: Double): String =
-    DecimalFormat("#,##0.##", DecimalFormatSymbols(GERMAN)).format(centimeters) + " cm"
 
 fun formatEuro(amount: Double): String = NumberFormat.getCurrencyInstance(GERMAN).format(amount)

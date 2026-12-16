@@ -1,6 +1,5 @@
 package com.jewelintory.app
 
-import com.jewelintory.app.util.formatWeight
 import com.jewelintory.app.util.gramsToWeight
 import com.jewelintory.app.util.toDecimalOrNull
 import com.jewelintory.app.util.toInputText
@@ -33,17 +32,10 @@ class NumbersTest {
     }
 
     @Test
-    fun `Gewicht deutsch formatiert`() {
-        assertEquals("1234,5 g", formatWeight(1234.5))
-        assertEquals("2,5 ct", formatWeight(0.5, "ct"))
-    }
-
-    @Test
-    fun `Gewicht wird in der Anzeige nicht gerundet`() {
-        assertEquals("0,005 g", formatWeight(0.005))
-        assertEquals("0,025 ct", formatWeight(0.005, "ct"))
-        assertEquals("0,123456 g", formatWeight(0.123456))
-        assertEquals("3 g", formatWeight(3.0))
+    fun `kleine Gewichte werden im Formular nicht gerundet`() {
+        assertEquals("0,005", 0.005.toInputText())
+        assertEquals("0,0001", 0.0001.toInputText())
+        assertEquals("0,123456", 0.123456.toInputText())
     }
 
     @Test
