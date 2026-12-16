@@ -13,8 +13,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.exifinterface.media.ExifInterface
@@ -126,7 +128,15 @@ fun ComposeTestRule.fill(label: String, text: String) {
     onNodeWithText(label).performScrollTo().performTextInput(text)
 }
 
-/** Wartet, bis ein passendes Element im Baum steht (Speichern, Import und Navigation laufen asynchron). */
+/**
+ * Wartet, bis ein passendes Element im Baum steht (Speichern, Import und Navigation laufen asynchron).
+ * Bei Zeitüberschreitung steht der aktuelle Semantik-Baum in der Fehlermeldung, damit CI-Logs reichen.
+ */
 fun ComposeTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 20_000) {
-    waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    try {
+        waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    } catch (e: Exception) {
+        val tree = onRoot(useUnmergedTree = true).printToString()
+        throw AssertionError("Nicht gefunden: ${matcher.description}\n$tree", e)
+    }
 }

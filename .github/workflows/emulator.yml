@@ -46,5 +46,5 @@ jobs:
       - name: Show failed tests
         if: failure()
         run: |
-          grep -l -E "<(failure|error)" app/build/outputs/androidTest-results/connected/*/*.xml 2>/dev/null \
-            | xargs -r grep -h -A12 -E "<(failure|error)" | head -n 150
+          find app/build/outputs/androidTest-results -name '*.xml' -print0 \
+            | xargs -0 -r grep -h -A40 -E "<(failure|error)" | head -n 250
