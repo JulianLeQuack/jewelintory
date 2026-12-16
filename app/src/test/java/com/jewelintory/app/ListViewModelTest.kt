@@ -9,6 +9,7 @@ import com.jewelintory.app.data.BackupManager
 import com.jewelintory.app.data.BackupReminder
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.PdfExporter
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.ui.ListViewModel
 import java.io.ByteArrayOutputStream
@@ -46,7 +47,13 @@ class ListViewModelTest {
             edit().clear().putLong(BackupReminder.KEY_LAST, System.currentTimeMillis()).commit()
         }
         reminder = BackupReminder(prefs)
-        vm = ListViewModel(ItemRepository(db.itemDao(), photos), BackupManager(db, photos), reminder)
+        vm =
+            ListViewModel(
+                ItemRepository(db.itemDao(), photos),
+                BackupManager(db, photos),
+                reminder,
+                PdfExporter(photos)
+            )
     }
 
     @After
@@ -90,7 +97,7 @@ class ListViewModelTest {
         val repository = ItemRepository(db.itemDao(), photos)
         runBlocking { repository.save(Item(name = "Ring"), null) }
         lastMarkedEightDaysAgo()
-        val started = ListViewModel(repository, BackupManager(db, photos), BackupReminder(prefs))
+        val started = ListViewModel(repository, BackupManager(db, photos), BackupReminder(prefs), PdfExporter(photos))
         waitUntil { started.backupReminder.value }
 
         started.postponeBackup()

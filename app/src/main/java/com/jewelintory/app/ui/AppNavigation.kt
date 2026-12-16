@@ -24,7 +24,7 @@ fun AppNavigation() {
         composable(LIST) { entry ->
             val viewModel: ListViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { ListViewModel(app.repository, app.backup, app.backupReminder) }
+                    initializer { ListViewModel(app.repository, app.backup, app.backupReminder, app.pdf) }
                 }
             )
             ListScreen(
