@@ -3,7 +3,7 @@
 Android-App zur Schmuck-Inventarisierung. Alles bleibt lokal auf dem Gerät.
 
 - Artikelliste mit Foto, Suche und Filter, neuer Artikel über das Plus-Symbol oben rechts
-- Felder: Foto, Legierung, Karat, Gewicht, Kettenlänge, Art der Steine, Herkunft, Wert
+- Felder: Name, Art, Foto, Legierung, Karat, Gewicht (g oder ct), Kettenlänge, Art der Steine, Herkunft, Wert
 - Komplette Sicherung und Wiederherstellung als einzelne `.json`-Datei (Fotos eingebettet)
 
 ## Installieren

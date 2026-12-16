@@ -3,6 +3,7 @@ package com.jewelintory.app
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.ui.EditForm
 import com.jewelintory.app.ui.validate
+import com.jewelintory.app.util.gramsToWeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -21,6 +22,22 @@ class EditFormTest {
         assertEquals(18, item.karat)
         assertEquals(1200.0, item.value!!, 0.0)
         assertTrue(!errors.any)
+    }
+
+    @Test
+    fun `Name und Art werden getrimmt uebernommen und reichen allein`() {
+        val (item, _) = EditForm(name = " Omas Kette ", type = " Kette ").validate(Item())
+        assertEquals("Omas Kette", item!!.name)
+        assertEquals("Kette", item.type)
+        assertNotNull(EditForm(name = "x").validate(Item()).first)
+    }
+
+    @Test
+    fun `Gewicht in Karat wird in Gramm gespeichert`() {
+        val (item, _) = EditForm(weight = "2,5", weightUnit = "ct").validate(Item())
+        assertEquals(0.5, item!!.weightGrams!!, 0.0)
+        assertEquals("ct", item.weightUnit)
+        assertEquals(2.5, gramsToWeight(item.weightGrams!!, item.weightUnit), 0.0)
     }
 
     @Test

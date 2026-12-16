@@ -13,8 +13,11 @@ import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
 import com.jewelintory.app.data.MAX_KARAT
 import com.jewelintory.app.data.PhotoStore
+import com.jewelintory.app.data.WEIGHT_UNIT_G
+import com.jewelintory.app.util.gramsToWeight
 import com.jewelintory.app.util.toDecimalOrNull
 import com.jewelintory.app.util.toInputText
+import com.jewelintory.app.util.weightToGrams
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +26,11 @@ import kotlinx.coroutines.withContext
 
 data class EditForm(
     val photoFile: String? = null,
+    val name: String = "",
+    val type: String = "",
     val alloy: String = "",
     val weight: String = "",
+    val weightUnit: String = WEIGHT_UNIT_G,
     val chainLength: String = "",
     val stones: String = "",
     val karat: String = "",
@@ -54,13 +60,16 @@ fun EditForm.validate(base: Item): Pair<Item?, EditErrors> {
         karat = karat.isNotBlank() && (karatValue == null || karatValue !in 1..MAX_KARAT),
         value = value.isNotBlank() && valueValue == null,
         empty = photoFile == null &&
-            listOf(alloy, weight, chainLength, stones, karat, origin, value).all { it.isBlank() }
+            listOf(name, type, alloy, weight, chainLength, stones, karat, origin, value).all { it.isBlank() }
     )
     if (errors.any) return null to errors
     val item = base.copy(
         photoFile = photoFile,
+        name = name.trim(),
+        type = type.trim(),
         alloy = alloy.trim(),
-        weightGrams = weightValue,
+        weightGrams = weightValue?.let { weightToGrams(it, weightUnit) },
+        weightUnit = weightUnit,
         chainLengthCm = chainValue,
         stones = stones.trim(),
         karat = karatValue,
@@ -79,8 +88,11 @@ private const val PHOTO_ERROR = "Das Foto konnte nicht geladen werden."
 
 private fun EditForm.toBundle(): Bundle = Bundle().apply {
     putString("photoFile", photoFile)
+    putString("name", name)
+    putString("type", type)
     putString("alloy", alloy)
     putString("weight", weight)
+    putString("weightUnit", weightUnit)
     putString("chainLength", chainLength)
     putString("stones", stones)
     putString("karat", karat)
@@ -90,8 +102,11 @@ private fun EditForm.toBundle(): Bundle = Bundle().apply {
 
 private fun Bundle.toEditForm(): EditForm = EditForm(
     photoFile = getString("photoFile"),
+    name = getString("name").orEmpty(),
+    type = getString("type").orEmpty(),
     alloy = getString("alloy").orEmpty(),
     weight = getString("weight").orEmpty(),
+    weightUnit = getString("weightUnit") ?: WEIGHT_UNIT_G,
     chainLength = getString("chainLength").orEmpty(),
     stones = getString("stones").orEmpty(),
     karat = getString("karat").orEmpty(),
@@ -144,8 +159,11 @@ class EditViewModel(
                         applyForm(
                             EditForm(
                                 photoFile = item.photoFile,
+                                name = item.name,
+                                type = item.type,
                                 alloy = item.alloy,
-                                weight = item.weightGrams.toInputText(),
+                                weight = item.weightGrams?.let { gramsToWeight(it, item.weightUnit) }.toInputText(),
+                                weightUnit = item.weightUnit,
                                 chainLength = item.chainLengthCm.toInputText(),
                                 stones = item.stones,
                                 karat = item.karat?.toString().orEmpty(),

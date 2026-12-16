@@ -81,6 +81,25 @@ class ItemFilterTest {
     }
 
     @Test
+    fun `Suche und Filter beruecksichtigen Name und Art`() {
+        val named = Item(id = 3, name = "Omas Perlenkette", type = "Kette", alloy = "Gold")
+        val all = items + named
+        assertEquals(listOf(3L), all.filtered("perlen", ItemFilter()).map { it.id })
+        assertEquals(listOf(3L), all.filtered("kette oma", ItemFilter()).map { it.id })
+        assertEquals(listOf(3L), all.filtered("", ItemFilter(type = "ket")).map { it.id })
+        assertEquals(listOf(3L), all.filtered("", ItemFilter(name = "OMAS")).map { it.id })
+        assertEquals(2, ItemFilter(name = "a", type = "b").activeCount)
+    }
+
+    @Test
+    fun `Suche findet Karat-Gewicht in Karat und in Gramm`() {
+        val stone = Item(id = 4, weightGrams = 0.5, weightUnit = "ct")
+        assertEquals(listOf(4L), listOf(stone).filtered("2,5", ItemFilter()).map { it.id })
+        assertEquals(listOf(4L), listOf(stone).filtered("0,5", ItemFilter()).map { it.id })
+        assertEquals(listOf(4L), listOf(stone).filtered("", ItemFilter(weightMin = 0.4, weightMax = 0.6)).map { it.id })
+    }
+
+    @Test
     fun `nur mit Foto`() {
         assertEquals(listOf(1L), ids(filter = ItemFilter(onlyWithPhoto = true)))
     }

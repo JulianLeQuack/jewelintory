@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jewelintory.app.data.MAX_KARAT
 import com.jewelintory.app.data.PhotoStore
+import com.jewelintory.app.data.WEIGHT_UNITS
+import com.jewelintory.app.data.WEIGHT_UNIT_CT
 import com.jewelintory.app.ui.theme.DeepGreen
 import com.jewelintory.app.ui.theme.Gold
 
@@ -114,6 +118,8 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Field("Name (z. B. Omas Perlenkette)", form.name) { v -> viewModel.update { it.copy(name = v) } }
+            Field("Art (z. B. Kette, Ring, Ohrringe)", form.type) { v -> viewModel.update { it.copy(type = v) } }
             PhotoView(
                 photos = photos,
                 photoFile = form.photoFile,
@@ -134,8 +140,17 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 keyboard = KeyboardType.Number,
                 error = errors.karat
             ) { v -> viewModel.update { it.copy(karat = v) } }
-            Field("Gewicht (g)", form.weight, KeyboardType.Decimal, errors.weight) { v ->
+            Field("Gewicht (${form.weightUnit})", form.weight, KeyboardType.Decimal, errors.weight) { v ->
                 viewModel.update { it.copy(weight = v) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WEIGHT_UNITS.forEach { unit ->
+                    FilterChip(
+                        selected = form.weightUnit == unit,
+                        onClick = { viewModel.update { it.copy(weightUnit = unit) } },
+                        label = { Text(if (unit == WEIGHT_UNIT_CT) "Karat (ct)" else "Gramm (g)") }
+                    )
+                }
             }
             Field("Kettenlänge (cm)", form.chainLength, KeyboardType.Decimal, errors.chainLength) { v ->
                 viewModel.update { it.copy(chainLength = v) }

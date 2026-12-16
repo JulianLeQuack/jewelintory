@@ -60,8 +60,6 @@ import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.ui.theme.DeepGreen
 import com.jewelintory.app.ui.theme.Gold
 import com.jewelintory.app.util.formatEuro
-import com.jewelintory.app.util.formatLength
-import com.jewelintory.app.util.formatWeight
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -246,13 +244,13 @@ private fun ItemCard(item: Item, photos: PhotoStore, onClick: () -> Unit) {
             PhotoView(photos, item.photoFile, Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = title(item),
+                    text = item.listTitle(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                details(item).takeIf { it.isNotEmpty() }?.let {
+                item.listDetails().takeIf { it.isNotEmpty() }?.let {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodyMedium,
@@ -283,13 +281,3 @@ private fun ItemCard(item: Item, photos: PhotoStore, onClick: () -> Unit) {
         }
     }
 }
-
-private fun title(item: Item): String = listOfNotNull(item.alloy.ifBlank { null }, item.karat?.let { "$it Karat" })
-    .joinToString(" · ")
-    .ifEmpty { "Artikel ohne Bezeichnung" }
-
-private fun details(item: Item): String = listOfNotNull(
-    item.weightGrams?.let(::formatWeight),
-    item.chainLengthCm?.let { "Kette ${formatLength(it)}" },
-    item.stones.ifBlank { null }
-).joinToString(" · ")

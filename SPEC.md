@@ -13,13 +13,13 @@ Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden m
 ## Verhalten
 
 ### Artikelliste
-- Startseite zeigt alle Artikel, neueste zuerst, scrollbar (Foto-Vorschau, Legierung, Karat, Gewicht, Kettenlänge, Steine, Herkunft, Wert).
+- Startseite zeigt alle Artikel, neueste zuerst, scrollbar (Foto-Vorschau, Name als Überschrift, darunter Art, Legierung, Karat, Gewicht in seiner Einheit und ungerundet (0,005 g bleibt 0,005 g), Kettenlänge, Steine, Herkunft, Wert). Nur ausgefüllte Felder werden angezeigt, leere fehlen. Ohne Name ist die Art die Überschrift, ohne beides steht "Artikel ohne Name".
 - Plus-Symbol oben rechts öffnet ein leeres Formular, Tippen auf einen Artikel öffnet ihn zum Bearbeiten.
 - Zeile über der Liste: Anzahl der angezeigten Artikel und Summe der Werte.
 - Leere Liste: Hinweis auf das Plus-Symbol. Keine Treffer: Hinweis, Suche oder Filter anzupassen.
 
 ### Artikel
-- Felder: Foto, Legierung, Karat (1 bis 24), Gewicht (g), Kettenlänge (cm), Art der Steine, Herkunft (Freitext: Ort, Person, Geschäft, Marke …), Wert (€).
+- Felder: Name (steht im Formular ganz oben), Art (Freitext, z. B. Kette, Ring), Foto, Legierung, Karat (1 bis 24), Gewicht (wahlweise in g oder ct, 1 ct = 0,2 g; die Einheit wird pro Artikel gespeichert), Kettenlänge (cm), Art der Steine, Herkunft (Freitext: Ort, Person, Geschäft, Marke …), Wert (€).
 - Foto per Kamera oder Galerie, wird auf höchstens 1280 px lange Kante verkleinert und als JPEG im App-Speicher abgelegt. Foto lässt sich ersetzen oder entfernen.
 - Fehlerfall: Lässt sich ein Foto nicht lesen, erscheint ein Hinweis unter dem Foto; das bisherige Foto bleibt.
 - Eingaben und ein gerade aufgenommenes Foto bleiben erhalten, wenn Android die App beim Drehen oder im Hintergrund neu aufbaut.
@@ -30,14 +30,15 @@ Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden m
 - Löschen fragt nach und entfernt Artikel und Foto.
 
 ### Suche und Filter
-- Suchfeld durchsucht alle Felder gleichzeitig, ohne Groß-/Kleinschreibung; mehrere Wörter müssen alle vorkommen. Zahlen werden mit Komma und mit Punkt gefunden.
-- Filter (Sheet): Legierung, Steine, Herkunft (enthält), Karat, Gewicht, Kettenlänge und Wert (von/bis), nur mit Foto. Suche und Filter wirken zusammen. Die Zahl der aktiven Filter steht am Filter-Button.
+- Suchfeld durchsucht alle Felder (auch Name und Art) gleichzeitig, Gewichte in Karat auch mit ihrem Gramm-Wert, ohne Groß-/Kleinschreibung; mehrere Wörter müssen alle vorkommen. Zahlen werden mit Komma und mit Punkt gefunden.
+- Filter (Sheet): Name, Art, Legierung, Steine, Herkunft (enthält), Karat, Gewicht (immer in g), Kettenlänge und Wert (von/bis), nur mit Foto. Suche und Filter wirken zusammen. Die Zahl der aktiven Filter steht am Filter-Button.
 - Fehlerfall: Ungültige Zahl, Karat außerhalb 1 bis 24 oder "von" größer als "bis" markiert den Bereich, der Filter wird nicht übernommen.
 - Bereichsfilter schließen Artikel ohne den jeweiligen Wert aus.
 
 ### Export und Wiederherstellung
 - Menü oben rechts: "Sicherung exportieren (.json)" über den Systemdialog, Dateiname `jewelintory-<Datum>.json`.
-- Eine Datei enthält alle Artikel samt Fotos (Base64 eingebettet): ein einzelnes, überall kopierbares Backup. Format: `{"format":"jewelintory","version":1,"exportedAt":…,"items":[…]}`, wird als Datenstrom geschrieben und gelesen.
+- Eine Datei enthält alle Artikel samt Fotos (Base64 eingebettet): ein einzelnes, überall kopierbares Backup. Format: `{"format":"jewelintory","version":1,"exportedAt":…,"items":[…]}`, wird als Datenstrom geschrieben und gelesen. Name, Art und Gewichtseinheit (`weightUnit`, "g" oder "ct"; `weightGrams` bleibt in Gramm) sind optionale Felder: Sicherungen ohne sie lassen sich weiter importieren (leer bzw. "g"), die Version bleibt 1. Eine andere Einheit ist ein Fehler.
+- Bestehende Datenbanken werden beim App-Update ohne Datenverlust migriert.
 - Wiederherstellen ersetzt den kompletten Bestand nach Rückfrage.
 - Fehlerfall: Keine gültige Sicherung, defekte Werte, doppelte Artikel-IDs oder neuere Version: Fehlermeldung, bisheriger Bestand bleibt unverändert, keine Foto-Reste.
 - Fehlerfall Export: Fehlermeldung, die angefangene Datei wird gelöscht.

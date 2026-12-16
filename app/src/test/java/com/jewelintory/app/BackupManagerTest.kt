@@ -69,6 +69,36 @@ class BackupManagerTest {
     }
 
     @Test
+    fun `Export und Wiederherstellung behalten Name, Art und Gewichtseinheit`() = runBlocking {
+        val dao = db.itemDao()
+        dao.upsert(Item(name = "Omas Kette", type = "Kette", weightGrams = 0.5, weightUnit = "ct"))
+        val before = dao.getAll()
+        val file = export()
+        dao.deleteAll()
+        backup.restore(ByteArrayInputStream(file))
+        assertEquals(before, dao.getAll())
+    }
+
+    @Test
+    fun `aeltere Sicherung ohne Name, Art und Einheit wird importiert`() = runBlocking {
+        val content = """{"format":"jewelintory","version":1,"items":[{"id":1,"alloy":"Gold","weightGrams":5.5}]}"""
+        backup.restore(ByteArrayInputStream(content.toByteArray()))
+        val item = db.itemDao().getAll().single()
+        assertEquals("", item.name)
+        assertEquals("", item.type)
+        assertEquals("g", item.weightUnit)
+        assertEquals(5.5, item.weightGrams!!, 0.0)
+    }
+
+    @Test
+    fun `unbekannte Gewichtseinheit wird abgelehnt`() {
+        val content = """{"format":"jewelintory","version":1,"items":[{"weightUnit":"oz"}]}"""
+        assertThrows(BackupException::class.java) {
+            runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
+        }
+    }
+
+    @Test
     fun `Wiederherstellung ersetzt den bisherigen Bestand`() = runBlocking {
         val dao = db.itemDao()
         dao.upsert(Item(alloy = "Alt"))
