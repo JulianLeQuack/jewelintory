@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.jewelintory.app.TakePictureBackCamera
 import com.jewelintory.app.data.ALLOYS
 import com.jewelintory.app.data.JEWELRY_TYPES
 import com.jewelintory.app.data.MAX_KARAT
@@ -87,7 +88,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
 
     LaunchedEffect(viewModel.notFound) { if (viewModel.notFound) onClose() }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+    val camera = rememberLauncherForActivityResult(TakePictureBackCamera()) { taken ->
         viewModel.onCaptureResult(taken)
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
