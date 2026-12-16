@@ -10,9 +10,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -45,7 +44,7 @@ val app: JewelintoryApp
  * und startet [MainActivity] erst auf Aufruf von [launch], damit Tests vorher Daten anlegen können.
  */
 class AppTestRule : TestRule {
-    val compose: ComposeContentTestRule = createEmptyComposeRule()
+    val compose: ComposeTestRule = createEmptyComposeRule()
     private var scenario: ActivityScenario<MainActivity>? = null
 
     fun launch() {
@@ -123,11 +122,11 @@ fun writeTestJpeg(
 }
 
 /** Scrollt zum Feld mit diesem Label und tippt den Text ein. */
-fun ComposeContentTestRule.fill(label: String, text: String) {
+fun ComposeTestRule.fill(label: String, text: String) {
     onNodeWithText(label).performScrollTo().performTextInput(text)
 }
 
 /** Wartet, bis ein passendes Element im Baum steht (Speichern, Import und Navigation laufen asynchron). */
-fun ComposeContentTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
+fun ComposeTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
     waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 }

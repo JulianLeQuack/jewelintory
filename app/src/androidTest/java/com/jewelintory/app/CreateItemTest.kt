@@ -11,7 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -180,7 +180,7 @@ class CreateItemTest {
         bitmap.recycle()
     }
 
-    private fun awaitSingleItem(compose: ComposeContentTestRule): Item {
+    private fun awaitSingleItem(compose: ComposeTestRule): Item {
         compose.waitUntil(10_000) { runBlocking { app.repository.items.first() }.size == 1 }
         return runBlocking { app.repository.items.first() }.single()
     }
