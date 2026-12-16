@@ -1,0 +1,14 @@
+package com.jewelintory.app
+
+import android.app.Application
+import com.jewelintory.app.data.AppDatabase
+import com.jewelintory.app.data.BackupManager
+import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.PhotoStore
+
+class JewelintoryApp : Application() {
+    val photos: PhotoStore by lazy { PhotoStore(this) }
+    private val database: AppDatabase by lazy { AppDatabase.create(this) }
+    val repository: ItemRepository by lazy { ItemRepository(database.itemDao(), photos) }
+    val backup: BackupManager by lazy { BackupManager(database, photos) }
+}

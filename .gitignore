@@ -1,0 +1,19 @@
+# Android / Gradle
+build/
+.gradle/
+.kotlin/
+local.properties
+*.iml
+.idea/
+*.apk
+captures/
+
+# Allgemein
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store

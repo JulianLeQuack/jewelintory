@@ -1,0 +1,35 @@
+name: CI
+# Deterministic checks without Claude: costs GitHub Actions minutes (free on public repos),
+# no Claude tokens. Stack-independent: everything runs through the Makefile.
+# Actions are pinned to full commit SHAs (Dependabot keeps them current).
+# Required status check for main: "Lint, tests, build".
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # >>> TOOLCHAIN
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+      # <<< TOOLCHAIN
+      - run: make setup
+      - run: make check

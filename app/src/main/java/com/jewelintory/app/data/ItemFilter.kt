@@ -1,0 +1,67 @@
+package com.jewelintory.app.data
+
+import java.util.Locale
+
+/** Filter über die Artikelfelder. Leere Felder filtern nicht. Textfelder: "enthält", ohne Groß-/Kleinschreibung. */
+data class ItemFilter(
+    val alloy: String = "",
+    val stones: String = "",
+    val origin: String = "",
+    val karatMin: Int? = null,
+    val karatMax: Int? = null,
+    val weightMin: Double? = null,
+    val weightMax: Double? = null,
+    val valueMin: Double? = null,
+    val valueMax: Double? = null,
+    val onlyWithPhoto: Boolean = false
+) {
+    /** Anzahl gesetzter Filter, für die Anzeige am Filter-Button. */
+    val activeCount: Int
+        get() = listOf(
+            alloy.isNotBlank(),
+            stones.isNotBlank(),
+            origin.isNotBlank(),
+            karatMin != null || karatMax != null,
+            weightMin != null || weightMax != null,
+            valueMin != null || valueMax != null,
+            onlyWithPhoto
+        ).count { it }
+}
+
+private fun String.norm(): String = trim().lowercase(Locale.ROOT)
+
+private fun inRange(value: Double?, min: Double?, max: Double?): Boolean {
+    if (min == null && max == null) return true
+    if (value == null) return false
+    return (min == null || value >= min) && (max == null || value <= max)
+}
+
+fun Item.matchesQuery(query: String): Boolean {
+    val words = query.norm().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val haystack = buildString {
+        append(alloy.norm()).append(' ')
+        append(stones.norm()).append(' ')
+        append(origin.norm()).append(' ')
+        karat?.let { append(it).append("k ").append(it).append(' ') }
+        weightGrams?.let { append(formatPlain(it)).append(' ') }
+        chainLengthCm?.let { append(formatPlain(it)).append(' ') }
+        value?.let { append(formatPlain(it)).append(' ') }
+    }
+    return words.all { haystack.contains(it) }
+}
+
+fun Item.matches(filter: ItemFilter): Boolean =
+    (filter.alloy.isBlank() || alloy.norm().contains(filter.alloy.norm())) &&
+        (filter.stones.isBlank() || stones.norm().contains(filter.stones.norm())) &&
+        (filter.origin.isBlank() || origin.norm().contains(filter.origin.norm())) &&
+        inRange(karat?.toDouble(), filter.karatMin?.toDouble(), filter.karatMax?.toDouble()) &&
+        inRange(weightGrams, filter.weightMin, filter.weightMax) &&
+        inRange(value, filter.valueMin, filter.valueMax) &&
+        (!filter.onlyWithPhoto || photoFile != null)
+
+fun List<Item>.filtered(query: String, filter: ItemFilter): List<Item> =
+    filter { it.matchesQuery(query) && it.matches(filter) }
+
+/** Zahl ohne Exponent und ohne überflüssige Nullen, z. B. 12.5 oder 3. */
+fun formatPlain(number: Double): String = java.math.BigDecimal.valueOf(number).stripTrailingZeros().toPlainString()
