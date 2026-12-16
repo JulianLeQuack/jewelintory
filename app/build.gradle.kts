@@ -74,7 +74,6 @@ kotlin {
     }
 }
 
-// Das exportierte Schema ist eingecheckt (make schema-check), damit spätere Migrationen testbar sind.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }

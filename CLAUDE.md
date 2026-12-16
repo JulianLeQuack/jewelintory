@@ -9,7 +9,7 @@ Release: Jeder Push auf `main` baut nach grüner CI per `.github/workflows/relea
 Lokal ohne Android-SDK (z. B. Cloud-Threads) lässt sich nur `make format-check` ausführen; Lint, Tests und Build laufen in der CI.
 
 ## Befehle
-Nur über `make`: `setup`, `lint`, `format-check`, `test`, `build`, `schema-check`. Vor jedem PR `make check` (alles, Ausgabe nur bei Fehlern).
+Nur über `make`: `setup`, `lint`, `format-check`, `test`, `build`. Vor jedem PR `make check` (alles, Ausgabe nur bei Fehlern).
 
 ## Ablauf
 SPEC.md → Code mit Tests → `make check` → PR. Nie in den Default-Branch pushen, nie mergen.
