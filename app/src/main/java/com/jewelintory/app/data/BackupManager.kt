@@ -42,8 +42,11 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
     private fun writeItem(w: JsonWriter, item: Item) {
         w.beginObject()
         w.name("id").value(item.id)
+        w.name("name").value(item.name)
+        w.name("type").value(item.type)
         w.name("alloy").value(item.alloy)
         w.name("weightGrams").value(item.weightGrams)
+        w.name("weightUnit").value(item.weightUnit)
         w.name("chainLengthCm").value(item.chainLengthCm)
         w.name("stones").value(item.stones)
         w.name("karat").value(item.karat)
@@ -113,8 +116,13 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
         while (r.hasNext()) {
             when (r.nextName()) {
                 "id" -> item = item.copy(id = r.nextLong())
+                "name" -> item = item.copy(name = r.stringOrNull().orEmpty())
+                "type" -> item = item.copy(type = r.stringOrNull().orEmpty())
                 "alloy" -> item = item.copy(alloy = r.stringOrNull().orEmpty())
                 "weightGrams" -> item = item.copy(weightGrams = r.doubleOrNull())
+                "weightUnit" -> item = item.copy(
+                    weightUnit = (r.stringOrNull() ?: WEIGHT_UNIT_G).also { require(it in WEIGHT_UNITS) }
+                )
                 "chainLengthCm" -> item = item.copy(chainLengthCm = r.doubleOrNull())
                 "stones" -> item = item.copy(stones = r.stringOrNull().orEmpty())
                 "karat" -> item = item.copy(karat = r.intOrNull()?.also { require(it in 1..MAX_KARAT) })

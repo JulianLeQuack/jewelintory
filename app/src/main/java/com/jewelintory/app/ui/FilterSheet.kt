@@ -38,6 +38,8 @@ import com.jewelintory.app.util.toInputText
 
 /** Eingaben im Filter-Sheet als Text, wie sie in den Feldern stehen. */
 data class FilterForm(
+    val name: String = "",
+    val type: String = "",
     val alloy: String = "",
     val stones: String = "",
     val origin: String = "",
@@ -83,6 +85,8 @@ fun FilterForm.validate(): Pair<ItemFilter?, FilterErrors> {
     val errors = FilterErrors(karat = karat.error, weight = weight.error, chain = chain.error, value = value.error)
     if (errors.any) return null to errors
     val filter = ItemFilter(
+        name = name.trim(),
+        type = type.trim(),
         alloy = alloy.trim(),
         stones = stones.trim(),
         origin = origin.trim(),
@@ -102,6 +106,8 @@ fun FilterForm.validate(): Pair<ItemFilter?, FilterErrors> {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterSheet(filter: ItemFilter, onApply: (ItemFilter) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(filter.name) }
+    var type by rememberSaveable { mutableStateOf(filter.type) }
     var alloy by rememberSaveable { mutableStateOf(filter.alloy) }
     var stones by rememberSaveable { mutableStateOf(filter.stones) }
     var origin by rememberSaveable { mutableStateOf(filter.origin) }
@@ -130,6 +136,8 @@ fun FilterSheet(filter: ItemFilter, onApply: (ItemFilter) -> Unit, onDismiss: ()
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Filter", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            TextFilterField("Name", name) { name = it }
+            TextFilterField("Art", type) { type = it }
             TextFilterField("Legierung", alloy) { alloy = it }
             TextFilterField("Art der Steine", stones) { stones = it }
             TextFilterField("Herkunft", origin) { origin = it }
@@ -153,6 +161,8 @@ fun FilterSheet(filter: ItemFilter, onApply: (ItemFilter) -> Unit, onDismiss: ()
                 Button(
                     onClick = {
                         val (result, found) = FilterForm(
+                            name = name,
+                            type = type,
                             alloy = alloy,
                             stones = stones,
                             origin = origin,
