@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -88,7 +89,8 @@ fun reminderPrefs(): SharedPreferences = app.getSharedPreferences(BackupReminder
 
 /** Wählt im offenen Drop-down-Menü den Eintrag [option] (nicht gleichnamigen Text in der Liste dahinter). */
 fun ComposeTestRule.pickFromMenu(option: String) {
-    onNode(hasText(option) and hasAnyAncestor(isPopup())).performClick()
+    // Lange Menüs (z. B. Arten) scrollen; der Eintrag muss sichtbar sein, sonst trifft der Klick daneben.
+    onNode(hasText(option) and hasAnyAncestor(isPopup())).performScrollTo().performClick()
 }
 
 /** Tippt [typed] in ein Drop-down mit Suche und wählt dann [option] aus den Vorschlägen. */
@@ -167,7 +169,8 @@ fun ComposeTestRule.fill(label: String, text: String) {
 fun ComposeTestRule.waitUntilExists(matcher: SemanticsMatcher, timeoutMillis: Long = 20_000) {
     try {
         waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
-    } catch (e: Exception) {
+    } catch (e: ComposeTimeoutException) {
+        // ComposeTimeoutException ist kein Exception, sondern ein Throwable: ohne diesen Fang fehlte der Baum im Log.
         val tree = onRoot(useUnmergedTree = true).printToString()
         throw AssertionError("Nicht gefunden: ${matcher.description}\n$tree", e)
     }
