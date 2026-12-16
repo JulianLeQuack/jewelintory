@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.BackupException
 import com.jewelintory.app.data.BackupManager
+import com.jewelintory.app.data.BackupReminder
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemFilter
 import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.filterOptions
 import com.jewelintory.app.data.filtered
 import java.io.IOException
 import java.io.InputStream
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -29,21 +32,32 @@ data class ListUiState(
     val items: List<Item> = emptyList(),
     val totalCount: Int = 0,
     val shownValue: Double = 0.0,
+    /** Auswahl der Filter-Drop-downs: vorhandene Werte aller Artikel. */
+    val types: List<String> = emptyList(),
+    val origins: List<String> = emptyList(),
     val loading: Boolean = true
 )
 
 private const val TAG = "ListViewModel"
 
-class ListViewModel(repository: ItemRepository, private val backup: BackupManager) : ViewModel() {
+class ListViewModel(
+    repository: ItemRepository,
+    private val backup: BackupManager,
+    private val reminder: BackupReminder
+) : ViewModel() {
     private val queryState = MutableStateFlow("")
     private val filterState = MutableStateFlow(ItemFilter())
     private val busyState = MutableStateFlow(false)
     private val messageChannel = Channel<String>(Channel.BUFFERED)
+    private val reminderState = MutableStateFlow(false)
 
     val query: StateFlow<String> = queryState
     val filter: StateFlow<ItemFilter> = filterState
     val busy: StateFlow<Boolean> = busyState
     val messages = messageChannel.receiveAsFlow()
+
+    /** Dialog "Sicherung empfohlen": einmal beim Start geprüft, solange dieses ViewModel lebt. */
+    val backupReminder: StateFlow<Boolean> = reminderState
 
     val uiState: StateFlow<ListUiState> =
         combine(repository.items, queryState, filterState) { items, query, filter ->
@@ -52,10 +66,30 @@ class ListViewModel(repository: ItemRepository, private val backup: BackupManage
                 items = shown,
                 totalCount = items.size,
                 shownValue = shown.sumOf { it.value ?: 0.0 },
+                types = items.filterOptions { it.type },
+                origins = items.filterOptions { it.origin },
                 loading = false
             )
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUiState())
+
+    init {
+        viewModelScope.launch {
+            val due = withContext(Dispatchers.IO) { reminder.isDue(hasItems = repository.items.first().isNotEmpty()) }
+            if (due) reminderState.value = true
+        }
+    }
+
+    /** "Später" (oder Dialog weggetippt): erst in 7 Tagen wieder erinnern. */
+    fun postponeBackup() {
+        reminderState.value = false
+        reminder.mark()
+    }
+
+    /** "Jetzt exportieren": Dialog schließen; der Zeitpunkt wird erst nach erfolgreichem Export gespeichert. */
+    fun closeBackupReminder() {
+        reminderState.value = false
+    }
 
     fun setQuery(text: String) {
         queryState.value = text
@@ -83,6 +117,7 @@ class ListViewModel(repository: ItemRepository, private val backup: BackupManage
                 throw e
             }
         }
+        reminder.mark()
         "$exported Artikel exportiert"
     }
 

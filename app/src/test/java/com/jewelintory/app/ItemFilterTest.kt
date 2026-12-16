@@ -2,6 +2,7 @@ package com.jewelintory.app
 
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemFilter
+import com.jewelintory.app.data.filterOptions
 import com.jewelintory.app.data.filtered
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -54,30 +55,9 @@ class ItemFilterTest {
     }
 
     @Test
-    fun `Textfilter enthaelt`() {
-        assertEquals(listOf(2L), ids(filter = ItemFilter(alloy = "silb")))
-        assertEquals(listOf(1L), ids(filter = ItemFilter(stones = "dia")))
-        assertEquals(listOf(1L), ids(filter = ItemFilter(origin = "wien")))
-    }
-
-    @Test
-    fun `Bereichsfilter schliesst Artikel ohne Wert aus`() {
-        assertEquals(listOf(1L), ids(filter = ItemFilter(karatMin = 14)))
-        assertEquals(listOf(2L), ids(filter = ItemFilter(weightMin = 10.0)))
-        assertEquals(listOf(2L), ids(filter = ItemFilter(valueMax = 100.0)))
-        assertEquals(listOf(1L, 2L), ids(filter = ItemFilter(valueMin = 80.0, valueMax = 1200.0)))
-    }
-
-    @Test
     fun `Suche findet Kommazahlen wie sie die App anzeigt`() {
         assertEquals(listOf(1L), ids("5,5"))
         assertEquals(listOf(1L), ids("5.5"))
-    }
-
-    @Test
-    fun `Filter nach Kettenlaenge`() {
-        assertEquals(listOf(2L), ids(filter = ItemFilter(chainMin = 40.0, chainMax = 50.0)))
-        assertEquals(emptyList<Long>(), ids(filter = ItemFilter(chainMax = 40.0)))
     }
 
     @Test
@@ -86,9 +66,7 @@ class ItemFilterTest {
         val all = items + named
         assertEquals(listOf(3L), all.filtered("perlen", ItemFilter()).map { it.id })
         assertEquals(listOf(3L), all.filtered("kette oma", ItemFilter()).map { it.id })
-        assertEquals(listOf(3L), all.filtered("", ItemFilter(type = "ket")).map { it.id })
-        assertEquals(listOf(3L), all.filtered("", ItemFilter(name = "OMAS")).map { it.id })
-        assertEquals(2, ItemFilter(name = "a", type = "b").activeCount)
+        assertEquals(listOf(3L), all.filtered("", ItemFilter(type = " KETTE ")).map { it.id })
     }
 
     @Test
@@ -96,23 +74,42 @@ class ItemFilterTest {
         val stone = Item(id = 4, weightGrams = 0.5, weightUnit = "ct")
         assertEquals(listOf(4L), listOf(stone).filtered("2,5", ItemFilter()).map { it.id })
         assertEquals(listOf(4L), listOf(stone).filtered("0,5", ItemFilter()).map { it.id })
-        assertEquals(listOf(4L), listOf(stone).filtered("", ItemFilter(weightMin = 0.4, weightMax = 0.6)).map { it.id })
-    }
-
-    @Test
-    fun `nur mit Foto`() {
-        assertEquals(listOf(1L), ids(filter = ItemFilter(onlyWithPhoto = true)))
     }
 
     @Test
     fun `Filter und Suche werden kombiniert`() {
-        assertEquals(emptyList<Long>(), ids("silber", ItemFilter(alloy = "gold")))
+        assertEquals(emptyList<Long>(), ids("silber", ItemFilter(origin = "Juwelier Meier, Wien")))
+        assertEquals(listOf(2L), ids("silber", ItemFilter(origin = "erbstück von oma")))
+    }
+
+    @Test
+    fun `Herkunft und Art filtern auf genau den Wert, nicht auf Teilwoerter`() {
+        assertEquals(listOf(1L), ids(filter = ItemFilter(origin = "Juwelier Meier, Wien")))
+        assertEquals(emptyList<Long>(), ids(filter = ItemFilter(origin = "Wien")))
+        val withType = items + Item(id = 3, type = "Ring") + Item(id = 4, type = "Ringe")
+        assertEquals(listOf(3L), withType.filtered("", ItemFilter(type = "ring")).map { it.id })
+        assertEquals(listOf(3L), withType.filtered("", ItemFilter(type = "Ring", origin = "")).map { it.id })
+        assertEquals(emptyList<Long>(), withType.filtered("", ItemFilter(type = "Ring", origin = "Wien")).map { it.id })
     }
 
     @Test
     fun `activeCount zaehlt gesetzte Filter`() {
         assertEquals(0, ItemFilter().activeCount)
-        assertEquals(3, ItemFilter(alloy = "a", karatMin = 8, onlyWithPhoto = true).activeCount)
-        assertEquals(1, ItemFilter(chainMin = 40.0).activeCount)
+        assertEquals(0, ItemFilter(type = " ").activeCount)
+        assertEquals(2, ItemFilter(type = "Ring", origin = "Wien").activeCount)
+    }
+
+    @Test
+    fun `Auswahl enthaelt vorhandene Werte ohne Leere und Dubletten, alphabetisch`() {
+        val all = listOf(
+            Item(type = "Ring", origin = "Wien"),
+            Item(type = " ring ", origin = ""),
+            Item(type = "Kette", origin = "  "),
+            Item(type = "", origin = "Ägypten"),
+            Item(type = "Ohrringe", origin = "Berlin")
+        )
+        assertEquals(listOf("Kette", "Ohrringe", "Ring"), all.filterOptions { it.type })
+        assertEquals(listOf("Ägypten", "Berlin", "Wien"), all.filterOptions { it.origin })
+        assertEquals(emptyList<String>(), emptyList<Item>().filterOptions { it.type })
     }
 }

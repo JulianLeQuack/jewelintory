@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jewelintory.app.data.MAX_KARAT
@@ -156,7 +157,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 viewModel.update { it.copy(chainLength = v) }
             }
             Field("Art der Steine", form.stones) { v -> viewModel.update { it.copy(stones = v) } }
-            Field("Herkunft (Ort, Person, Geschäft, Marke …)", form.origin, minLines = 2) { v ->
+            Field("Herkunft (Ort, Person, Geschäft, Marke …)", form.origin) { v ->
                 viewModel.update { it.copy(origin = v) }
             }
             Field("Wert (€)", form.value, KeyboardType.Decimal, errors.value, last = true) { v ->
@@ -231,22 +232,21 @@ private fun Field(
     value: String,
     keyboard: KeyboardType = KeyboardType.Text,
     error: Boolean = false,
-    minLines: Int = 1,
     last: Boolean = false,
     onChange: (String) -> Unit
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
+        // Alle Felder einzeilig und gleich hoch; ein langes Label wird gekürzt statt umzubrechen.
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         isError = error,
         supportingText = if (error) {
             { Text("Ungültige Eingabe") }
         } else {
             null
         },
-        minLines = minLines,
-        singleLine = minLines == 1,
+        singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboard,
             imeAction = if (last) ImeAction.Done else ImeAction.Next

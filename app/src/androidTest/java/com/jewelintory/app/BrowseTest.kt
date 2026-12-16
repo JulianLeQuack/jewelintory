@@ -1,15 +1,21 @@
 package com.jewelintory.app
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.jewelintory.app.data.Item
+import com.jewelintory.app.util.formatEuro
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -50,16 +56,30 @@ class BrowseTest {
     }
 
     @Test
-    fun listeZeigtNurGefuellteFelderUndZaehlt() {
+    fun karteZeigtNurNameArtHerkunftUndWert() {
         env.launch()
         compose.waitUntilExists(hasText("3 Artikel", substring = true))
         compose.onNodeWithText("Omas Kette").assertIsDisplayed()
+        compose.onNodeWithText("Kette").assertIsDisplayed()
+        compose.onNodeWithText(formatEuro(1200.0)).assertIsDisplayed()
         compose.onNodeWithText("Silberring").assertIsDisplayed()
-        // Der Platin-Artikel hat nur die Legierung: keine Karat-, Gewichts- oder Kettenangabe.
+        compose.onNodeWithText("Ring").assertIsDisplayed()
+        compose.onNodeWithText("Markt").assertIsDisplayed()
         compose.onNodeWithText("Artikel ohne Name").assertIsDisplayed()
-        compose.onNodeWithText("Platin").assertIsDisplayed()
-        compose.onAllNodesWithText("Karat", substring = true).assertCountEquals(1)
-        compose.onAllNodesWithText("Kette 4", substring = true).assertCountEquals(0)
+        // Legierung, Karat und Gewicht stehen nicht mehr auf der Karte.
+        listOf("Gold", "Silber", "Platin").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+        listOf("Karat", " g").forEach { compose.onAllNodesWithText(it, substring = true).assertCountEquals(0) }
+    }
+
+    @Test
+    fun obenRechtsSicherungAlsSpeichernSymbolUndGrossesPlus() {
+        env.launch()
+        compose.waitUntilExists(hasText("3 Artikel", substring = true))
+        compose.onAllNodesWithContentDescription("Mehr").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Neuer Artikel").assertHeightIsAtLeast(44.dp).assertWidthIsAtLeast(44.dp)
+        compose.onNodeWithContentDescription("Sicherung").performClick()
+        compose.onNodeWithText("Sicherung exportieren (.json)").assertIsDisplayed()
+        compose.onNodeWithText("Sicherung wiederherstellen").assertIsDisplayed()
     }
 
     @Test
@@ -86,21 +106,40 @@ class BrowseTest {
     }
 
     @Test
-    fun filterNachLegierungKaratbereichUndUngueltigerBereich() {
+    fun filterArtUndHerkunftPerDropDownAusVorhandenenWerten() {
         env.launch()
         compose.waitUntilExists(hasText("3 Artikel", substring = true))
-        compose.onNodeWithText("Filter").performClick()
-        compose.fill("Legierung", "gold")
-        compose.onNodeWithText("Anwenden").performScrollTo().performClick()
-        compose.waitUntilExists(hasText("Filter (1)"))
-        compose.onNodeWithText("Omas Kette").assertIsDisplayed()
-        compose.onAllNodesWithText("Silberring").assertCountEquals(0)
+        // Nur noch die Filter Art und Herkunft.
+        compose.onAllNodesWithText("Legierung", substring = true).assertCountEquals(0)
 
-        // Ungültiger Bereich (von > bis) wird nicht übernommen, der Filter bleibt wie er war.
-        compose.onNodeWithText("Filter (1)").performClick()
-        compose.fill("Karat von", "20")
-        compose.fill("Karat bis", "10")
-        compose.onNodeWithText("Anwenden").performScrollTo().performClick()
-        compose.onNodeWithText("Anwenden").assertIsDisplayed()
+        compose.onNodeWithText("Art").performClick()
+        listOf("Alle", "Kette", "Ring").forEach { compose.onNode(inMenu(it)).assertIsDisplayed() }
+        compose.onAllNodes(inMenu("Markt")).assertCountEquals(0)
+        compose.pickFromMenu("Ring")
+        compose.waitUntilExists(hasText("1 von 3 Artikeln", substring = true))
+        compose.onNodeWithText("Art: Ring").assertIsDisplayed()
+        compose.onNodeWithText("Silberring").assertIsDisplayed()
+        compose.onAllNodesWithText("Omas Kette").assertCountEquals(0)
+
+        // Herkunft bietet nur Werte an, die bei Artikeln als Herkunft vorkommen.
+        compose.onNodeWithText("Herkunft").performClick()
+        listOf("Alle", "Markt").forEach { compose.onNode(inMenu(it)).assertIsDisplayed() }
+        listOf("Kette", "Ring").forEach { compose.onAllNodes(inMenu(it)).assertCountEquals(0) }
+        compose.pickFromMenu("Markt")
+        compose.waitUntilExists(hasText("Herkunft: Markt"))
+        compose.onNodeWithText("Silberring").assertIsDisplayed()
+
+        // "Alle" hebt den Art-Filter wieder auf, der Herkunft-Filter bleibt.
+        compose.onNodeWithText("Art: Ring").performClick()
+        compose.pickFromMenu("Alle")
+        compose.waitUntilExists(hasText("Art"))
+        compose.onNodeWithText("1 von 3 Artikeln", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithText("Herkunft: Markt").performClick()
+        compose.pickFromMenu("Alle")
+        compose.waitUntilExists(hasText("3 Artikel", substring = true))
+        compose.onNodeWithText("Omas Kette").assertIsDisplayed()
     }
+
+    private fun inMenu(text: String) = hasText(text) and hasAnyAncestor(isPopup())
 }

@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -27,8 +28,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,11 +78,11 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val showReminder by viewModel.backupReminder.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
 
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    var showFilter by rememberSaveable { mutableStateOf(false) }
     var pendingRestore by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
@@ -88,6 +97,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
             )
         }
     }
+    val startExport = { exportLauncher.launch("jewelintory-${LocalDate.now()}.json") }
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> pendingRestore = uri }
@@ -102,19 +112,16 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                     actionIconContentColor = Gold
                 ),
                 actions = {
-                    IconButton(onClick = { onOpen(0L) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Neuer Artikel")
-                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Mehr")
+                            Icon(SaveIcon, contentDescription = "Sicherung", modifier = Modifier.size(28.dp))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text("Sicherung exportieren (.json)") },
                                 onClick = {
                                     menuOpen = false
-                                    exportLauncher.launch("jewelintory-${LocalDate.now()}.json")
+                                    startExport()
                                 }
                             )
                             DropdownMenuItem(
@@ -125,6 +132,16 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                                 }
                             )
                         }
+                    }
+                    FilledIconButton(
+                        onClick = { onOpen(0L) },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Gold,
+                            contentColor = DeepGreen
+                        ),
+                        modifier = Modifier.padding(end = 8.dp).size(44.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Neuer Artikel", modifier = Modifier.size(32.dp))
                     }
                 }
             )
@@ -150,20 +167,22 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextButton(onClick = { showFilter = true }) {
-                    Text(if (filter.activeCount > 0) "Filter (${filter.activeCount})" else "Filter")
+                FilterDropdown("Art", filter.type, state.types, Modifier.weight(1f, fill = false)) {
+                    viewModel.setFilter(filter.copy(type = it))
                 }
-                Box(Modifier.weight(1f))
-                Text(
-                    text = summary(state, query.isNotBlank() || filter.activeCount > 0),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
+                FilterDropdown("Herkunft", filter.origin, state.origins, Modifier.weight(1f, fill = false)) {
+                    viewModel.setFilter(filter.copy(origin = it))
+                }
             }
+            Text(
+                text = summary(state, query.isNotBlank() || filter.activeCount > 0),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
             when {
                 state.loading -> Unit
                 state.items.isEmpty() -> EmptyState(hasItems = state.totalCount > 0)
@@ -180,14 +199,23 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
         }
     }
 
-    if (showFilter) {
-        FilterSheet(
-            filter = filter,
-            onApply = {
-                viewModel.setFilter(it)
-                showFilter = false
+    if (showReminder) {
+        AlertDialog(
+            onDismissRequest = viewModel::postponeBackup,
+            title = { Text("Sicherung empfohlen") },
+            text = {
+                Text(
+                    "Seit mindestens einer Woche wurde keine Sicherung exportiert. " +
+                        "Jetzt alle Artikel samt Fotos als .json sichern?"
+                )
             },
-            onDismiss = { showFilter = false }
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.closeBackupReminder()
+                    startExport()
+                }) { Text("Jetzt exportieren") }
+            },
+            dismissButton = { TextButton(onClick = viewModel::postponeBackup) { Text("Später") } }
         )
     }
 
@@ -227,13 +255,60 @@ private fun EmptyState(hasItems: Boolean) {
     }
 }
 
+/** Auswahl aus den vorhandenen Werten; "Alle" hebt den Filter auf. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterDropdown(
+    label: String,
+    selected: String,
+    options: List<String>,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        FilterChip(
+            selected = selected.isNotBlank(),
+            onClick = { open = true },
+            label = {
+                Text(
+                    if (selected.isBlank()) label else "$label: $selected",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) }
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Alle") },
+                onClick = {
+                    open = false
+                    onSelect("")
+                }
+            )
+            if (options.isNotEmpty()) HorizontalDivider()
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = {
+                        open = false
+                        onSelect(option)
+                    }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ItemCard(item: Item, photos: PhotoStore, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -250,11 +325,11 @@ private fun ItemCard(item: Item, photos: PhotoStore, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                item.listDetails().takeIf { it.isNotEmpty() }?.let {
+                item.listType()?.let {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -281,3 +356,19 @@ private fun ItemCard(item: Item, photos: PhotoStore, onClick: () -> Unit) {
         }
     }
 }
+
+/** Speichern-Symbol (Diskette) aus Material Symbols; material-icons-core enthält es nicht. */
+private val SaveIcon: ImageVector = ImageVector.Builder(
+    name = "Save",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f
+).addPath(
+    pathData = addPathNodes(
+        "M17,3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V7l-4,-4z" +
+            "M12,19c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3z" +
+            "M15,9H5V5h10v4z"
+    ),
+    fill = SolidColor(Color.Black)
+).build()

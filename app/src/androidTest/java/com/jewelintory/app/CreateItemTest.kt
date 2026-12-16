@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import com.jewelintory.app.data.Item
@@ -52,8 +54,11 @@ class CreateItemTest {
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
 
         compose.waitUntilExists(hasText("Omas Perlenkette"))
-        compose.onNodeWithText("Kette · Gold · 18 Karat · 5,5 g · Kette 42 cm · Diamant").assertIsDisplayed()
+        // Auf der Karte nur Name, Art, Herkunft und Wert.
+        compose.onNodeWithText("Kette").assertIsDisplayed()
         compose.onNodeWithText("Wien").assertIsDisplayed()
+        compose.onAllNodesWithText("Gold").assertCountEquals(0)
+        compose.onAllNodesWithText("Diamant").assertCountEquals(0)
         compose.onNodeWithText(formatEuro(1200.0)).assertIsDisplayed()
         compose.onNodeWithText("1 Artikel · ${formatEuro(1200.0)}").assertIsDisplayed()
 
@@ -74,10 +79,47 @@ class CreateItemTest {
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
 
         compose.waitUntilExists(hasText("Solitär"))
-        compose.onNodeWithText("2,5 ct").assertIsDisplayed()
         val item = runBlocking { app.repository.items.first().single() }
         assertEquals("ct", item.weightUnit)
         assertEquals(0.5, item.weightGrams!!, 1e-9)
+
+        compose.onNodeWithText("Solitär").performClick()
+        compose.waitUntilExists(hasText("Artikel bearbeiten"))
+        compose.onNodeWithText("Gewicht (ct)").assertTextContains("2,5")
+    }
+
+    // Meldung "0,005 g wird als 0 g angezeigt": Vor v1.0.6 rundete die Anzeige auf zwei Nachkommastellen.
+    // Gewicht steht nicht mehr auf der Karte; geprüft werden Speicherung, Formular und Suche.
+    @Test
+    fun kleinesGewicht0005gWirdNichtAls0gAngezeigt() {
+        env.launch()
+        compose.onNodeWithContentDescription("Neuer Artikel").performClick()
+        compose.fill("Name (z. B. Omas Perlenkette)", "Feingold")
+        compose.fill("Gewicht (g)", "0,005")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+
+        compose.waitUntilExists(hasText("Feingold"))
+        val item = runBlocking { app.repository.items.first().single() }
+        assertEquals(0.005, item.weightGrams!!, 0.0)
+        compose.onNodeWithText("In allen Feldern suchen").performTextInput("0,005")
+        compose.waitUntilExists(hasText("1 von 1 Artikeln", substring = true))
+
+        compose.onNodeWithText("Feingold").performClick()
+        compose.waitUntilExists(hasText("Artikel bearbeiten"))
+        compose.onNodeWithText("Gewicht (g)").assertTextContains("0,005")
+    }
+
+    @Test
+    fun alleEingabefelderSindGleichHoch() {
+        env.launch()
+        compose.onNodeWithContentDescription("Neuer Artikel").performClick()
+        compose.fill(
+            "Herkunft (Ort, Person, Geschäft, Marke …)",
+            "Juwelier Meier, Kärntner Straße 12, 1010 Wien, Hochzeit 1998"
+        )
+        val heights = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.size.height }
+        assertEquals("Anzahl Eingabefelder", 9, heights.size)
+        assertEquals("Höhen der Eingabefelder: $heights", 1, heights.distinct().size)
     }
 
     @Test
