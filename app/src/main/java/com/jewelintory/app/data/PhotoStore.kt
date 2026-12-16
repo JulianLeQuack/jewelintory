@@ -5,14 +5,22 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 
 /**
  * Fotos liegen verkleinert (lange Kante höchstens [MAX_EDGE] px, JPEG) im App-Verzeichnis.
  * Die Datenbank speichert nur den Dateinamen.
  */
+/** Ein Foto konnte nicht übernommen werden; [message] nennt den Grund (für Anzeige und Log). */
+class PhotoImportException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+private const val TAG = "PhotoStore"
+
 class PhotoStore(private val context: Context) {
     val dir: File = File(context.filesDir, "photos").apply { mkdirs() }
     private val captureDir: File = File(context.cacheDir, "capture").apply { mkdirs() }
@@ -32,27 +40,53 @@ class PhotoStore(private val context: Context) {
         dir.listFiles()?.forEach { it.delete() }
     }
 
-    /** Liest ein Bild, verkleinert und dreht es korrekt, speichert es und gibt den neuen Dateinamen zurück. */
-    fun importFromUri(uri: Uri): String? {
+    /**
+     * Liest ein Bild, verkleinert und dreht es korrekt, speichert es und gibt den neuen Dateinamen zurück.
+     * Wirft [PhotoImportException] mit der Ursache, wenn das Bild nicht übernommen werden kann.
+     */
+    fun importFromUri(uri: Uri): String {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        openOrThrow(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw PhotoImportException("Bildformat nicht lesbar (${bounds.outMimeType ?: "unbekannt"})")
+        }
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
         }
-        val decoded =
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        val orientation = resolver.openInputStream(uri)?.use {
-            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        } ?: ExifInterface.ORIENTATION_NORMAL
-        val upright = rotate(decoded, orientation)
+        val decoded = try {
+            openOrThrow(uri).use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (e: OutOfMemoryError) {
+            throw PhotoImportException("Bild zu groß für den Arbeitsspeicher", e)
+        } ?: throw PhotoImportException("Bild konnte nicht dekodiert werden (${bounds.outMimeType})")
+        // Die Ausrichtung ist nur Zugabe: Ein defekter EXIF-Block darf das Foto nicht verhindern.
+        val orientation = try {
+            openOrThrow(uri).use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "EXIF nicht lesbar, Foto wird ungedreht übernommen", e)
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        val upright = try {
+            rotate(decoded, orientation)
+        } catch (e: OutOfMemoryError) {
+            throw PhotoImportException("Bild zu groß für den Arbeitsspeicher", e)
+        }
         val name = UUID.randomUUID().toString() + ".jpg"
-        file(name).outputStream().use { upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        try {
+            file(name).outputStream().use { upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        } catch (e: IOException) {
+            file(name).delete()
+            throw PhotoImportException("Foto konnte nicht gespeichert werden", e)
+        }
         if (upright !== decoded) upright.recycle()
         decoded.recycle()
         return name
     }
+
+    private fun openOrThrow(uri: Uri): InputStream =
+        context.contentResolver.openInputStream(uri) ?: throw PhotoImportException("Bildquelle nicht lesbar ($uri)")
 
     private fun rotate(bitmap: Bitmap, orientation: Int): Bitmap {
         val degrees = when (orientation) {

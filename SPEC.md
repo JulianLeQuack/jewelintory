@@ -21,7 +21,7 @@ Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden m
 ### Artikel
 - Felder: Name (steht im Formular ganz oben), Art (Freitext, z. B. Kette, Ring), Foto, Legierung, Karat (1 bis 24), Gewicht (wahlweise in g oder ct, 1 ct = 0,2 g; die Einheit wird pro Artikel gespeichert), Kettenlänge (cm), Art der Steine, Herkunft (Freitext: Ort, Person, Geschäft, Marke …), Wert (€).
 - Foto per Kamera oder Galerie, wird auf höchstens 1280 px lange Kante verkleinert und als JPEG im App-Speicher abgelegt. Foto lässt sich ersetzen oder entfernen.
-- Fehlerfall: Lässt sich ein Foto nicht lesen, erscheint ein Hinweis unter dem Foto; das bisherige Foto bleibt.
+- Fehlerfall: Lässt sich ein Foto nicht lesen, erscheint ein Hinweis mit Ursache (z. B. Bildformat, Speicher, Zugriff) unter dem Foto und im Log; das bisherige Foto bleibt. Ein defekter EXIF-Block verhindert das Foto nicht.
 - Eingaben und ein gerade aufgenommenes Foto bleiben erhalten, wenn Android die App beim Drehen oder im Hintergrund neu aufbaut.
 - Zahlen akzeptieren Komma und Punkt.
 - Fehlerfall: Ungültige Zahl oder Karat außerhalb 1 bis 24 markiert das Feld, es wird nicht gespeichert. Ein komplett leerer Artikel (ohne Foto) wird nicht gespeichert.
