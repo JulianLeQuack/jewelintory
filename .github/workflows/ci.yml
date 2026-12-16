@@ -33,9 +33,6 @@ jobs:
       # <<< TOOLCHAIN
       - run: make setup
       - run: make check
-      # TEMPORÄR: erzeugtes Room-Schema bereitstellen, damit es eingecheckt werden kann.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: room-schema
-          path: app/schemas
+      # TEMPORÄR: erzeugtes Room-Schema ausgeben, damit es eingecheckt werden kann.
+      - if: always()
+        run: find app/schemas -type f -print -exec base64 -w0 {} \; -exec echo \;
