@@ -11,6 +11,7 @@ import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.ui.EditViewModel
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,7 +74,8 @@ class EditViewModelTest {
     @Test
     fun `Fehler beim Foto-Import wird gemeldet statt abzustuerzen`() {
         val vm = viewModel(SavedStateHandle())
-        vm.importPhoto(Uri.parse("content://com.jewelintory.missing/photo.jpg"))
+        // Nicht lesbare Quelle, z. B. ein inzwischen gelöschtes Bild: Öffnen wirft eine Exception.
+        vm.importPhoto(Uri.fromFile(File(photos.dir, "fehlt.jpg")))
         waitUntil { vm.photoError != null }
         assertNull(vm.form.photoFile)
     }
