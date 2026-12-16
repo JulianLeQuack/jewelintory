@@ -5,6 +5,7 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,12 +30,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -114,7 +114,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                 actions = {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(SaveIcon, contentDescription = "Sicherung", modifier = Modifier.size(28.dp))
+                            Icon(SaveIcon, contentDescription = "Sicherung", modifier = Modifier.size(ActionIconSize))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
@@ -133,15 +133,13 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                             )
                         }
                     }
-                    FilledIconButton(
-                        onClick = { onOpen(0L) },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = Gold,
-                            contentColor = DeepGreen
-                        ),
-                        modifier = Modifier.padding(end = 8.dp).size(44.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Neuer Artikel", modifier = Modifier.size(32.dp))
+                    IconButton(onClick = { onOpen(0L) }) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = "Neuer Artikel",
+                            tint = DeepGreen,
+                            modifier = Modifier.size(ActionIconSize).background(Gold, CircleShape).padding(3.dp)
+                        )
                     }
                 }
             )
@@ -358,6 +356,9 @@ private fun ItemCard(item: Item, photos: PhotoStore, onClick: () -> Unit) {
 }
 
 /** Speichern-Symbol (Diskette) aus Material Symbols; material-icons-core enthält es nicht. */
+/** Gleiche Symbolgröße für alle Aktionen der Kopfleiste (Touch-Fläche je 48dp durch IconButton). */
+private val ActionIconSize = 28.dp
+
 private val SaveIcon: ImageVector = ImageVector.Builder(
     name = "Save",
     defaultWidth = 24.dp,

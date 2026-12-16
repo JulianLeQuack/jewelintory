@@ -4,7 +4,7 @@
 Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden mit Foto und Eckdaten erfasst, sind durchsuchbar und filterbar und lassen sich als eine JSON-Datei sichern und wiederherstellen. Alles bleibt lokal auf dem Gerät, ohne Konto und ohne Server. UI auf Deutsch, Farbschema dunkelgrün (primär, #0B3326) und helles Gold (sekundär, #EBC85F); Gold auf Grün und Text auf Gold erfüllen WCAG AAA (mindestens 7:1). Karten heben sich deutlich vom Hintergrund ab (hell: weiße Karten mit Rahmen auf #ECE9E0, dunkel: #2A4237 auf #0A1712).
 
 ## Erste Version
-1. Artikelliste mit großem Plus-Symbol oben rechts
+1. Artikelliste mit Plus-Symbol oben rechts
 2. Artikel anlegen, bearbeiten, löschen
 3. Suche und Filter auf der Liste
 4. Export und Wiederherstellung als .json
@@ -14,7 +14,7 @@ Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden m
 
 ### Artikelliste
 - Startseite zeigt alle Artikel, neueste zuerst, scrollbar. Eine Karte zeigt nur Foto-Vorschau, Name als Überschrift, darunter Art und Herkunft, rechts den Wert. Leere Felder fehlen. Ohne Name ist die Art die Überschrift (und steht nicht doppelt), ohne beides steht "Artikel ohne Name".
-- Plus-Symbol oben rechts (groß, goldene Fläche) öffnet ein leeres Formular, Tippen auf einen Artikel öffnet ihn zum Bearbeiten.
+- Plus-Symbol oben rechts (goldene Fläche, gleich groß wie das Sicherungs-Symbol) öffnet ein leeres Formular, Tippen auf einen Artikel öffnet ihn zum Bearbeiten.
 - Zeile über der Liste: Anzahl der angezeigten Artikel und Summe der Werte.
 - Leere Liste: Hinweis auf das Plus-Symbol. Keine Treffer: Hinweis, Suche oder Filter anzupassen.
 
