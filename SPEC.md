@@ -30,7 +30,7 @@ Android-App für eine Person, die ihren Schmuck inventarisiert. Artikel werden m
 - Foto per Kamera oder Galerie, wird auf höchstens 1280 px lange Kante verkleinert und als JPEG im App-Speicher abgelegt. Foto lässt sich ersetzen oder entfernen.
 - Fehlerfall: Lässt sich ein Foto nicht lesen, erscheint ein Hinweis mit Ursache (z. B. Bildformat, Speicher, Zugriff) unter dem Foto und im Log; das bisherige Foto bleibt. Ein defekter EXIF-Block verhindert das Foto nicht.
 - Eingaben und ein gerade aufgenommenes Foto bleiben erhalten, wenn Android die App beim Drehen oder im Hintergrund neu aufbaut.
-- Zahlen akzeptieren Komma und Punkt.
+- Zahlen akzeptieren Komma und Punkt. Zahlenfelder zeigen schon beim Tippen Tausenderpunkte (1.234.567,5) und die Einheit im Feld (g bzw. ct, €, cm, mm; Ringgröße ohne Einheit). Die Punkte sind nur Anzeige, der Cursor springt passend darüber. Ein getippter Punkt wird zum Dezimalkomma; eingefügter Text mit Komma oder mehreren Punkten gilt als deutsch formatiert ("1.234,5"). Andere Zeichen werden nicht angenommen, Karat nimmt nur Ziffern. Gewichte bleiben ungerundet.
 - Fehlerfall: Fehlender Name, fehlende oder unbekannte Art, "Andere" ohne eigenen Text, unbekannte Legierung, ungültige Zahl oder Karat außerhalb 1 bis 24 markiert das Feld mit Hinweis, es wird nicht gespeichert.
 - Zurückgehen ohne Speichern verwirft Änderungen und ein neu aufgenommenes Foto.
 - Mehrfaches Tippen auf Speichern oder Zurück wirkt nur einmal.

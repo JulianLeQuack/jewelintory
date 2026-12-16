@@ -72,7 +72,7 @@ class CreateItemTest {
         compose.onNodeWithText(ALLOY_LABEL).assertTextContains("GG · Gelbgold")
         compose.onNodeWithText("Länge (cm)").performScrollTo().assertTextContains("42")
         compose.onNodeWithText("Gewicht (g)").assertTextContains("5,5")
-        compose.onNodeWithText("Wert (€)").performScrollTo().assertTextContains("1200")
+        compose.onNodeWithText("Wert (€)").performScrollTo().assertTextContains("1.200")
     }
 
     @Test
@@ -164,6 +164,29 @@ class CreateItemTest {
     }
 
     @Test
+    fun zahlenfelderZeigenTausenderpunkteUndEinheitSchonBeimTippen() {
+        env.launch()
+        compose.onNodeWithContentDescription("Neuer Artikel").performClick()
+        compose.fillRequired("Erbstück")
+        compose.fill("Wert (€)", "1234567,5")
+        compose.onNodeWithText("Wert (€)").assertTextContains("1.234.567,5")
+        compose.onNodeWithText("Wert (€)").assertTextContains("€")
+        // Punkt wird zum Komma, Buchstaben fallen weg.
+        compose.fill("Gewicht (g)", "12.5x")
+        compose.onNodeWithText("Gewicht (g)").assertTextContains("12,5")
+        compose.onNodeWithText("Gewicht (g)").assertTextContains("g")
+        compose.fill("Durchmesser (mm)", "17,25")
+        compose.onNodeWithText("Durchmesser (mm)").assertTextContains("mm")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+
+        compose.waitUntilExists(hasText("1 Artikel", substring = true))
+        val item = runBlocking { app.repository.items.first() }.single()
+        assertEquals(1234567.5, item.value!!, 0.0)
+        assertEquals(12.5, item.weightGrams!!, 0.0)
+        assertEquals(17.25, item.diameterMm!!, 0.0)
+    }
+
+    @Test
     fun formularZeigtMasseJeNachArt() {
         env.launch()
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
@@ -196,7 +219,7 @@ class CreateItemTest {
         compose.onNodeWithContentDescription("Neuer Artikel").performClick()
         compose.fillRequired("Ring")
         compose.fill("Karat (1 bis 24)", "25")
-        compose.fill("Gewicht (g)", "abc")
+        compose.fill("Gewicht (g)", ",")
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
         compose.onAllNodesWithText("Ungültige Eingabe", useUnmergedTree = true).assertCountEquals(2)
         assertTrue(runBlocking { app.repository.items.first() }.isEmpty())

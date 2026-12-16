@@ -51,15 +51,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jewelintory.app.data.ALLOYS
 import com.jewelintory.app.data.JEWELRY_TYPES
 import com.jewelintory.app.data.MAX_KARAT
+import com.jewelintory.app.data.Measure
 import com.jewelintory.app.data.OTHER_CHOICE
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.data.WEIGHT_UNITS
@@ -68,6 +73,8 @@ import com.jewelintory.app.data.finenessForKarat
 import com.jewelintory.app.data.suggest
 import com.jewelintory.app.ui.theme.DeepGreen
 import com.jewelintory.app.ui.theme.Gold
+import com.jewelintory.app.util.groupThousands
+import com.jewelintory.app.util.normalizeNumberInput
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,7 +190,13 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 hint = form.karat.trim().toIntOrNull()?.takeIf { it in 1..MAX_KARAT }
                     ?.let { "Feingehalt ${finenessForKarat(it)}" }
             ) { v -> viewModel.update { it.copy(karat = v) } }
-            Field("Gewicht (${form.weightUnit})", form.weight, KeyboardType.Decimal, errors.weight) { v ->
+            Field(
+                label = "Gewicht (${form.weightUnit})",
+                value = form.weight,
+                keyboard = KeyboardType.Decimal,
+                error = errors.weight,
+                unit = form.weightUnit
+            ) { v ->
                 viewModel.update { it.copy(weight = v) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,14 +213,15 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                     label = "${m.label} (${m.unit})",
                     value = form.measure(m),
                     keyboard = KeyboardType.Decimal,
-                    error = m in errors.measures
+                    error = m in errors.measures,
+                    unit = m.unit.takeIf { m != Measure.RING_SIZE }
                 ) { v -> viewModel.update { it.withMeasure(m, v) } }
             }
             Field("Art der Steine", form.stones) { v -> viewModel.update { it.copy(stones = v) } }
             Field("Herkunft (Ort, Person, Geschäft, Marke …)", form.origin) { v ->
                 viewModel.update { it.copy(origin = v) }
             }
-            Field("Wert (€)", form.value, KeyboardType.Decimal, errors.value, last = true) { v ->
+            Field("Wert (€)", form.value, KeyboardType.Decimal, errors.value, last = true, unit = "€") { v ->
                 viewModel.update { it.copy(value = v) }
             }
             if (errors.any) {
@@ -275,6 +289,10 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
 
 private val ALLOY_LABELS = ALLOYS.map { it.label }
 
+/**
+ * Einzeiliges Eingabefeld. Zahlenfelder ([KeyboardType.Decimal]) zeigen schon beim Tippen Tausenderpunkte und
+ * die Einheit [unit] im Feld; im Formular steht die Zahl ohne Punkte. [KeyboardType.Number] erlaubt nur Ziffern.
+ */
 @Composable
 private fun Field(
     label: String,
@@ -284,14 +302,30 @@ private fun Field(
     last: Boolean = false,
     errorText: String = "Ungültige Eingabe",
     hint: String? = null,
+    unit: String? = null,
     onChange: (String) -> Unit
 ) {
     val supporting = if (error) errorText else hint
+    val decimal = keyboard == KeyboardType.Decimal
     OutlinedTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { text ->
+            onChange(
+                when (keyboard) {
+                    KeyboardType.Decimal -> normalizeNumberInput(text)
+                    KeyboardType.Number -> normalizeNumberInput(text, decimals = false)
+                    else -> text
+                }
+            )
+        },
         // Alle Felder einzeilig und gleich hoch; ein langes Label wird gekürzt statt umzubrechen.
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = if (unit != null) {
+            { Text(unit) }
+        } else {
+            null
+        },
+        visualTransformation = if (decimal) ThousandsTransformation else VisualTransformation.None,
         isError = error,
         supportingText = if (supporting != null) {
             { Text(supporting) }
@@ -305,6 +339,23 @@ private fun Field(
         ),
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+/** Zeigt "1234567,5" als "1.234.567,5"; der Cursor springt dabei passend über die Punkte. */
+private object ThousandsTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val grouped = groupThousands(text.text)
+        return TransformedText(
+            AnnotatedString(grouped.shown),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int =
+                    grouped.toShown[offset.coerceIn(0, grouped.toShown.lastIndex)]
+
+                override fun transformedToOriginal(offset: Int): Int =
+                    grouped.toRaw[offset.coerceIn(0, grouped.toRaw.lastIndex)]
+            }
+        )
+    }
 }
 
 /**
