@@ -96,7 +96,14 @@ jobs:
       - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           languages: java-kotlin
-          build-mode: none
+          build-mode: manual
           queries: security-extended
       # <<< CODEQL
+      # Kotlin is only analyzed when built (build-mode none skips it; the app has no Java).
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+      - run: ./gradlew :app:assembleDebug
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
