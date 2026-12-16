@@ -23,7 +23,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
+import androidx.test.espresso.intent.matcher.IntentMatchers.hasComponent
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.util.formatEuro
 import kotlinx.coroutines.flow.first
@@ -250,7 +252,8 @@ class CreateItemTest {
 
     @Test
     fun fotoVonKameraWirdVerkleinertGedrehtUndGespeichert() {
-        stubExternalAction(MediaStore.ACTION_IMAGE_CAPTURE) { intent ->
+        // Die eigene Kamera-Ansicht (Rückkamera) ist eine interne Activity, daher ohne isInternal()-Filter stubben.
+        Intents.intending(hasComponent(CaptureActivity::class.java.name)).respondWithFunction { intent ->
             val target = outputUri(intent)
             val source = sharedFile("kamera-quelle.jpg").also { writeTestJpeg(it) }
             val context = ApplicationProvider.getApplicationContext<Context>()
