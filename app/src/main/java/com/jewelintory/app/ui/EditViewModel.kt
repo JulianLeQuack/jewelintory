@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
 import com.jewelintory.app.data.MAX_KARAT
+import com.jewelintory.app.data.PhotoImportException
 import com.jewelintory.app.data.PhotoStore
 import com.jewelintory.app.util.toDecimalOrNull
 import com.jewelintory.app.util.toInputText
@@ -76,6 +77,12 @@ private const val KEY_PENDING_PHOTO = "pendingPhoto"
 private const val KEY_CAPTURE = "capture"
 private const val TAG = "EditViewModel"
 private const val PHOTO_ERROR = "Das Foto konnte nicht geladen werden."
+
+/** Fehlertext mit Ursache, damit ein gemeldeter Fehler auf dem Gerät diagnostizierbar ist. */
+internal fun photoErrorMessage(e: Throwable): String {
+    val detail = if (e is PhotoImportException) e.message else "${e.javaClass.simpleName}: ${e.message}"
+    return "$PHOTO_ERROR ($detail)"
+}
 
 private fun EditForm.toBundle(): Bundle = Bundle().apply {
     putString("photoFile", photoFile)
@@ -194,16 +201,13 @@ class EditViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Foto-Import fehlgeschlagen", e)
-                null
+                Log.e(TAG, "Foto-Import fehlgeschlagen: $uri", e)
+                photoError = photoErrorMessage(e)
+                return@launch
             }
-            if (name == null) {
-                photoError = PHOTO_ERROR
-            } else {
-                photos.delete(pendingPhoto)
-                pendingPhoto = name
-                update { it.copy(photoFile = name) }
-            }
+            photos.delete(pendingPhoto)
+            pendingPhoto = name
+            update { it.copy(photoFile = name) }
         }
     }
 
