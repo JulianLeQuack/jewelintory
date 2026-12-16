@@ -141,7 +141,7 @@ class EditViewModel(
                 } else {
                     original = item
                     if (restoredForm == null) {
-                        setForm(
+                        applyForm(
                             EditForm(
                                 photoFile = item.photoFile,
                                 alloy = item.alloy,
@@ -160,13 +160,13 @@ class EditViewModel(
         }
     }
 
-    private fun setForm(value: EditForm) {
+    private fun applyForm(value: EditForm) {
         form = value
         saved[KEY_FORM] = value.toBundle()
     }
 
     fun update(transform: (EditForm) -> EditForm) {
-        setForm(transform(form))
+        applyForm(transform(form))
         errors = EditErrors()
     }
 
