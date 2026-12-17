@@ -85,7 +85,11 @@ class ListViewModel(
         viewModelScope.launch {
             val due = withContext(Dispatchers.IO) { reminder.isDue(hasItems = repository.items.first().isNotEmpty()) }
             if (due) reminderState.value = true
-            repository.prune()
+            try {
+                repository.prune()
+            } catch (_: android.database.SQLException) {
+                Log.w(TAG, "Fotobereinigung übersprungen")
+            }
         }
     }
 

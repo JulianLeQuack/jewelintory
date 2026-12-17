@@ -173,7 +173,7 @@ class CreateItemTest {
         compose.fill("Wert (€)", "1234567,5")
         compose.onNodeWithText("Wert (€)").assertTextContains("1.234.567,5")
         compose.onNodeWithText("Wert (€)").assertTextContains("€")
-        // Punkt wird zum Komma, Buchstaben fallen weg.
+        // Punkt wird zum Komma.
         compose.fill("Gewicht (g)", "12.5")
         compose.onNodeWithText("Gewicht (g)").assertTextContains("12,5")
         compose.onNodeWithText("Gewicht (g)").assertTextContains("g")

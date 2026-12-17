@@ -34,6 +34,7 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
 
     private suspend fun write(out: OutputStream): Int {
         val items = db.itemDao().getAll()
+        if (items.size > 100_000) throw BackupException("Zu viele Artikel für diese Sicherung.")
         JsonWriter(OutputStreamWriter(out, Charsets.UTF_8).buffered()).use { w ->
             w.beginObject()
             w.name("format").value(FORMAT)
@@ -48,6 +49,9 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
     }
 
     private fun writeItem(w: JsonWriter, item: Item) {
+        if (listOf(item.name, item.type, item.alloy, item.origin, item.stones).any { it.length > 65536 }) {
+            throw BackupException("Textfeld zu lang für die Sicherung.")
+        }
         w.beginObject()
         w.name("id").value(item.id)
         w.name("name").value(item.name)
@@ -155,7 +159,7 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
         }
         if (!keys.containsAll(listOf("format", "version", "items"))) throw BackupException(INVALID_FILE)
         // Doppelte IDs würden sich beim Einfügen gegenseitig ersetzen und Fotos verwaisen lassen.
-        val ids = items.map { it.id }.filter { it != 0L }
+        val ids = items.map { it.id }
         if (ids.size != ids.toSet().size) throw BackupException(INVALID_FILE)
         return items
     }

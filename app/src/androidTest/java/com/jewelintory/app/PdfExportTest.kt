@@ -66,6 +66,16 @@ class PdfExportTest {
     }
 
     @Test
+    fun langerEintragErhaeltFolgeseiten() {
+        val target = sharedFile("lang.pdf")
+        val item = Item(name = "Ring", stones = "Diamant ".repeat(2000))
+        val result = target.outputStream().use { app.pdf.write(listOf(item), it) }
+        assertEquals(1, result.items)
+        assertTrue(result.pages > 1)
+        assertEquals(result.pages, pageCount(target))
+    }
+
+    @Test
     fun vieleArtikelWerdenAufMehrereSeitenVerteilt() {
         val shared = photo("pdf-viele.jpg")
         val items = List(30) { i ->

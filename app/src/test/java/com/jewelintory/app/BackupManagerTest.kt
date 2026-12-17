@@ -222,7 +222,7 @@ class BackupManagerTest {
     @Test
     fun `doppelte IDs werden abgelehnt und hinterlassen keine Fotos`() = runBlocking {
         db.itemDao().upsert(Item(alloy = "Gold"))
-        val item = """{"id":5,"photo":"AQID"}"""
+        val item = """{"id":5}"""
         val content = """{"format":"jewelintory","version":1,"items":[$item,$item]}"""
         assertThrows(BackupException::class.java) {
             runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
@@ -233,7 +233,12 @@ class BackupManagerTest {
 
     @Test
     fun `Fehler beim Lesen hinterlaesst keine Foto-Dateien`() = runBlocking {
-        val content = """{"format":"jewelintory","version":1,"items":[{"photo":"AQID"},{"karat":99}]}"""
+        val bytes = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, it)
+        }
+        val photo = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        val items = """[{"id":1,"photo":"$photo"},{"id":2,"karat":99}]"""
+        val content = """{"format":"jewelintory","version":1,"items":$items}"""
         assertThrows(BackupException::class.java) {
             runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
         }

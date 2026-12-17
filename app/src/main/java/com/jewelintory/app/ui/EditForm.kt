@@ -139,6 +139,7 @@ fun Item.toEditForm(): EditForm {
 
 /** Bleibt bei Neuaufbau und Prozess-Tod erhalten, damit Eingaben und Fotos nicht verloren gehen. */
 internal const val KEY_FORM = "form"
+
 internal fun EditForm.toBundle(): Bundle = Bundle().apply {
     putString("photoFile", photoFile)
     putString("name", name)
