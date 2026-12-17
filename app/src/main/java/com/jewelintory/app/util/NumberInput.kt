@@ -6,6 +6,14 @@ package com.jewelintory.app.util
  * Komma ("12.5" → "12,5"), außer der Text enthält schon ein Komma oder mehrere Punkte: Dann sind die Punkte
  * Tausenderpunkte ("1.234,5" → "1234,5", "1.234.567" → "1234567"). Ohne [decimals] bleiben nur Ziffern.
  */
+fun validNumberEdit(text: String, decimals: Boolean): Boolean {
+    val raw = text.trim().removeSuffix("€").trimEnd()
+    if (raw.isEmpty()) return text.isEmpty()
+    if (!decimals) return raw.all { it in '0'..'9' }
+    return raw.matches(Regex("""[0-9]*[.,]?[0-9]*""")) ||
+        raw.matches(Regex("""[0-9]{1,3}([. ][0-9]{3})+(,[0-9]*)?"""))
+}
+
 fun normalizeNumberInput(text: String, decimals: Boolean = true): String {
     val kept = text.filter { it.isDigit() || (decimals && (it == ',' || it == '.')) }
     val unified = when {

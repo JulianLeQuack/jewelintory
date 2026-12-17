@@ -11,6 +11,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Fotos liegen verkleinert (lange Kante höchstens [MAX_EDGE] px, JPEG) im App-Verzeichnis.
@@ -22,6 +24,16 @@ class PhotoImportException(message: String, cause: Throwable? = null) : Exceptio
 private const val TAG = "PhotoStore"
 
 class PhotoStore(private val context: Context) {
+    private val lock = Mutex()
+
+    suspend fun <T> exclusive(action: suspend () -> T): T = lock.withLock { action() }
+
+    fun prune(referenced: Set<String>) {
+        val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+        dir.listFiles()?.filter { it.name !in referenced && it.lastModified() < cutoff }?.forEach { it.delete() }
+        captureDir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+    }
+
     val dir: File = File(context.filesDir, "photos").apply { mkdirs() }
     private val captureDir: File = File(context.cacheDir, "capture").apply { mkdirs() }
 
@@ -45,7 +57,6 @@ class PhotoStore(private val context: Context) {
      * Wirft [PhotoImportException] mit der Ursache, wenn das Bild nicht übernommen werden kann.
      */
     fun importFromUri(uri: Uri): String {
-        val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         openOrThrow(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
@@ -65,7 +76,7 @@ class PhotoStore(private val context: Context) {
                 ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             }
         } catch (e: IOException) {
-            Log.w(TAG, "EXIF nicht lesbar, Foto wird ungedreht übernommen", e)
+            Log.w(TAG, "EXIF nicht lesbar, Foto wird ungedreht übernommen")
             ExifInterface.ORIENTATION_NORMAL
         }
         val upright = try {
@@ -75,7 +86,9 @@ class PhotoStore(private val context: Context) {
         }
         val name = UUID.randomUUID().toString() + ".jpg"
         try {
-            file(name).outputStream().use { upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            file(name).outputStream().use {
+                if (!upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) throw IOException()
+            }
         } catch (e: IOException) {
             file(name).delete()
             throw PhotoImportException("Foto konnte nicht gespeichert werden", e)
@@ -89,13 +102,24 @@ class PhotoStore(private val context: Context) {
         context.contentResolver.openInputStream(uri) ?: throw PhotoImportException("Bildquelle nicht lesbar ($uri)")
 
     private fun rotate(bitmap: Bitmap, orientation: Int): Bitmap {
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> return scaleDown(bitmap)
+        val matrix = Matrix().apply {
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    postRotate(90f)
+                    postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    postRotate(90f)
+                    postScale(1f, -1f)
+                }
+                else -> return scaleDown(bitmap)
+            }
         }
-        val matrix = Matrix().apply { postRotate(degrees) }
         return scaleDown(Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true))
     }
 

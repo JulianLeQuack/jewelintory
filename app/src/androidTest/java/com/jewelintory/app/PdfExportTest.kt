@@ -43,7 +43,7 @@ class PdfExportTest {
                     type = "Ring",
                     alloy = "GG",
                     ringSize = 54.0,
-                    value = 900.0,
+                    valueCents = 90000L,
                     photoFile = photo("pdf.jpg")
                 ),
                 null
@@ -77,7 +77,7 @@ class PdfExportTest {
                 heightMm = 5.0,
                 thicknessMm = 2.0,
                 origin = "Juwelier Meier, Kärntner Straße 12, 1010 Wien",
-                value = 1000.0 * i,
+                valueCents = 100000L * i,
                 photoFile = if (i % 3 == 0) shared else null
             )
         }

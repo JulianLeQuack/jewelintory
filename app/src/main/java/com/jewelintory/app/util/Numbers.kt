@@ -35,4 +35,4 @@ fun gramsToWeight(grams: Double, unit: String): Double = if (unit == WEIGHT_UNIT
     grams
 }
 
-fun formatEuro(amount: Double): String = NumberFormat.getCurrencyInstance(GERMAN).format(amount)
+fun formatEuro(amount: Number): String = NumberFormat.getCurrencyInstance(GERMAN).format(amount)

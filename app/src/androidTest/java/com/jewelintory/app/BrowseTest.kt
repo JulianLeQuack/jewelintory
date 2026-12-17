@@ -37,7 +37,7 @@ class BrowseTest {
                 alloy = "Gold",
                 karat = 18,
                 weightGrams = 5.5,
-                value = 1200.0,
+                valueCents = 120000L,
                 createdAt = 1
             ),
             null
