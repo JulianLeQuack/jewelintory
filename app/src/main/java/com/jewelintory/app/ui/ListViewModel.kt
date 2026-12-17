@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.BackupException
 import com.jewelintory.app.data.BackupManager
+import com.jewelintory.app.data.BackupPhotoException
 import com.jewelintory.app.data.BackupReminder
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemFilter
@@ -51,6 +52,13 @@ class ListViewModel(
     private val reminder: BackupReminder,
     private val pdf: PdfExporter
 ) : ViewModel() {
+    private val failureState = MutableStateFlow<String?>(null)
+    val exportFailure: StateFlow<String?> = failureState
+
+    fun dismissFailure() {
+        failureState.value = null
+    }
+
     private val queryState = MutableStateFlow("")
     private val filterState = MutableStateFlow(ItemFilter())
     private val busyState = MutableStateFlow(false)
@@ -198,6 +206,9 @@ class ListViewModel(
         viewModelScope.launch {
             val message = try {
                 action()
+            } catch (e: BackupPhotoException) {
+                failureState.value = e.message
+                return@launch
             } catch (e: BackupException) {
                 e.message.orEmpty()
             } catch (e: IOException) {

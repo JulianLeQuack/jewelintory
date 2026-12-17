@@ -5,6 +5,7 @@ import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -15,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-class BackupException(message: String) : Exception(message)
+open class BackupException(message: String) : Exception(message)
+
+class BackupPhotoException(message: String) : BackupException(message)
 
 /**
  * Sicherung als eine einzige .json-Datei. Die Fotos sind darin als Base64 eingebettet,
@@ -70,17 +73,31 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
         w.name("origin").value(item.origin)
         w.name("value").value(item.valueCents?.let { java.math.BigDecimal.valueOf(it, 2) })
         w.name("createdAt").value(item.createdAt)
-        val photo = item.photoFile?.let {
-            val file = photos.file(it)
-            if (!file.isFile || file.length() !in 1L..MAX_BYTES) {
-                throw BackupException("Foto fehlt oder ist zu groß. Sicherung abgebrochen.")
-            }
-            val bytes = file.readBytes()
-            checkPhoto(bytes)
-            Base64.encodeToString(bytes, Base64.NO_WRAP)
-        }
-        w.name("photo").value(photo)
+        w.name("photo").value(item.photoFile?.let { encodePhoto(item, it) })
         w.endObject()
+    }
+
+    private fun encodePhoto(item: Item, name: String): String {
+        val label = item.name.ifBlank { item.type }.ifBlank { "Artikel ohne Name" }
+        fun fail(reason: String): Nothing =
+            throw BackupPhotoException("Sicherung abgebrochen. $label (#${item.id}): $reason")
+
+        val file = photos.file(name)
+        try {
+            if (!file.isFile) fail("Foto fehlt.")
+            if (file.length() > MAX_BYTES) fail("Foto größer als 4 MiB.")
+            val bytes = file.readBytes()
+            try {
+                checkPhoto(bytes)
+            } catch (e: BackupException) {
+                fail(e.message.orEmpty())
+            }
+            return Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } catch (_: IOException) {
+            fail("Foto nicht lesbar.")
+        } catch (_: SecurityException) {
+            fail("Kein Zugriff auf das Foto.")
+        }
     }
 
     /**

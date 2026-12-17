@@ -169,8 +169,17 @@ class BackupManagerTest {
 
     @Test
     fun `fehlendes Foto bricht Export ab`() {
-        runBlocking { db.itemDao().upsert(Item(photoFile = "fehlt.jpg")) }
-        assertThrows(BackupException::class.java) { export() }
+        runBlocking { db.itemDao().upsert(Item(id = 7, name = "Ring", photoFile = "fehlt.jpg")) }
+        val error = assertThrows(BackupException::class.java) { export() }
+        assertEquals("Sicherung abgebrochen. Ring (#7): Foto fehlt.", error.message)
+    }
+
+    @Test
+    fun `zu grosses Foto nennt Art und ID bei fehlendem Namen`() {
+        java.io.RandomAccessFile(photos.file("gross.jpg"), "rw").use { it.setLength(4L * 1024 * 1024 + 1) }
+        runBlocking { db.itemDao().upsert(Item(id = 8, type = "Kette", photoFile = "gross.jpg")) }
+        val error = assertThrows(BackupException::class.java) { export() }
+        assertEquals("Sicherung abgebrochen. Kette (#8): Foto größer als 4 MiB.", error.message)
     }
 
     @Test

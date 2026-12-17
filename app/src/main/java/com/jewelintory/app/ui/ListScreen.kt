@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,9 +75,11 @@ import java.time.LocalDate
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> Unit) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Der Listen-Flow läuft bereits im ViewModel. Auch während des NavHost-Übergangs abonnieren.
+    val state by viewModel.uiState.collectAsState()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val filtering = query.isNotBlank() || filter.activeCount > 0
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val showReminder by viewModel.backupReminder.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -94,7 +97,18 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
         protectedInput = it
     }
 
-    LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbar.showSnackbar(it) }
+    }
+    val failure by viewModel.exportFailure.collectAsStateWithLifecycle()
+    failure?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFailure,
+            title = { Text("Sicherung fehlgeschlagen") },
+            text = { Text("$message Bitte das Foto ersetzen oder im Artikel entfernen und erneut sichern.") },
+            confirmButton = { TextButton(onClick = viewModel::dismissFailure) { Text("OK") } }
+        )
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -218,7 +232,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                 }
             }
             Text(
-                text = summary(state, query.isNotBlank() || filter.activeCount > 0),
+                text = if (state.loading) "Artikel werden geladen …" else summary(state, filtering),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)

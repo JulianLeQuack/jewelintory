@@ -57,6 +57,15 @@ class BrowseTest {
     }
 
     @Test
+    fun wiederholterStartZeigtDenGespeichertenBestand() {
+        repeat(5) {
+            env.launch()
+            compose.waitUntilExists(hasText("3 Artikel", substring = true))
+            compose.onNodeWithText("Omas Kette").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun karteZeigtNurNameArtHerkunftUndWert() {
         env.launch()
         compose.waitUntilExists(hasText("3 Artikel", substring = true))
