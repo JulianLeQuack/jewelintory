@@ -27,9 +27,13 @@ data class Item(
     val stones: String = "",
     val karat: Int? = null,
     val origin: String = "",
-    val value: Double? = null,
+    val valueCents: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    val value: Double? get() = valueCents?.let { it / 100.0 }
+}
+
+fun List<Item>.totalEuro(): java.math.BigDecimal = sumOf { java.math.BigDecimal.valueOf(it.valueCents ?: 0L, 2) }
 
 const val MAX_KARAT = 24
 const val WEIGHT_UNIT_G = "g"

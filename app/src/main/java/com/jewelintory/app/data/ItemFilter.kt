@@ -21,8 +21,11 @@ private fun StringBuilder.appendNumber(number: Double) {
     append(plain).append(' ').append(plain.replace('.', ',')).append(' ')
 }
 
-fun Item.matchesQuery(query: String): Boolean {
-    val words = query.norm().split(Regex("\\s+")).filter { it.isNotEmpty() }
+private fun String.words() = norm().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+fun Item.matchesQuery(query: String): Boolean = matchesQuery(query.words())
+
+private fun Item.matchesQuery(words: List<String>): Boolean {
     if (words.isEmpty()) return true
     val haystack = buildString {
         append(name.norm()).append(' ')
@@ -52,8 +55,10 @@ fun List<Item>.filterOptions(field: (Item) -> String): List<String> = map { fiel
     .distinctBy { it.norm() }
     .sortedWith(Collator.getInstance(Locale.GERMANY))
 
-fun List<Item>.filtered(query: String, filter: ItemFilter): List<Item> =
-    filter { it.matchesQuery(query) && it.matches(filter) }
+fun List<Item>.filtered(query: String, filter: ItemFilter): List<Item> {
+    val words = query.words()
+    return filter { it.matches(filter) && it.matchesQuery(words) }
+}
 
 /** Zahl ohne Exponent und ohne überflüssige Nullen, z. B. 12.5 oder 3. */
 fun formatPlain(number: Double): String = java.math.BigDecimal.valueOf(number).stripTrailingZeros().toPlainString()

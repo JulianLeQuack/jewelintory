@@ -24,7 +24,7 @@ class PdfContentTest {
             ringSize = 54.0,
             stones = "Brillant",
             origin = "Juwelier Meier",
-            value = 1234.5
+            valueCents = 123450L
         )
         assertEquals("Ehering", item.pdfTitle())
         assertEquals(

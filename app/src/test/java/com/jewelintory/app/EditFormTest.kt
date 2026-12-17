@@ -14,6 +14,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditFormTest {
+    @Test
+    fun `Einheitenwechsel behaelt die Masse`() {
+        val form = EditForm(weight = "5").withUnit("ct")
+        assertEquals("25", form.weight)
+        assertEquals("5", form.withUnit("g").weight)
+    }
+
     private val minimal = EditForm(name = "Omas Kette", type = "Kette")
 
     @Test

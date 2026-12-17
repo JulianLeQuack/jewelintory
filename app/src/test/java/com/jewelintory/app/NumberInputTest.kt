@@ -3,11 +3,18 @@ package com.jewelintory.app
 import com.jewelintory.app.util.groupThousands
 import com.jewelintory.app.util.normalizeNumberInput
 import com.jewelintory.app.util.toDecimalOrNull
+import com.jewelintory.app.util.validNumberEdit
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NumberInputTest {
+    @Test
+    fun `mehrdeutige Eingaben werden verworfen`() {
+        listOf("-500", "12,3,4", "1.2.3").forEach { assertEquals(false, validNumberEdit(it, true)) }
+        assertEquals(true, validNumberEdit("1.234,56", true))
+    }
+
     @Test
     fun `nur Ziffern und ein Komma bleiben`() {
         assertEquals("12,5", normalizeNumberInput("12,5"))

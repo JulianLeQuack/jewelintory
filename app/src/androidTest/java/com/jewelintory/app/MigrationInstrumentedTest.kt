@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.jewelintory.app.data.AppDatabase
 import com.jewelintory.app.data.MIGRATION_1_2
 import com.jewelintory.app.data.MIGRATION_2_3
+import com.jewelintory.app.data.MIGRATION_3_4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,7 +34,7 @@ class MigrationInstrumentedTest {
             context,
             AppDatabase::class.java,
             name
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             val item = db.itemDao().getAll().single()
             assertEquals("Gold", item.alloy)

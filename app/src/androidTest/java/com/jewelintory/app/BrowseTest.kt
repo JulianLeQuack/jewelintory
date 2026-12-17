@@ -37,7 +37,7 @@ class BrowseTest {
                 alloy = "Gold",
                 karat = 18,
                 weightGrams = 5.5,
-                value = 1200.0,
+                valueCents = 120000L,
                 createdAt = 1
             ),
             null
@@ -54,6 +54,15 @@ class BrowseTest {
             null
         )
         app.repository.save(Item(alloy = "Platin", createdAt = 3), null)
+    }
+
+    @Test
+    fun wiederholterStartZeigtDenGespeichertenBestand() {
+        repeat(5) {
+            env.launch()
+            compose.waitUntilExists(hasText("3 Artikel", substring = true))
+            compose.onNodeWithText("Omas Kette").assertIsDisplayed()
+        }
     }
 
     @Test

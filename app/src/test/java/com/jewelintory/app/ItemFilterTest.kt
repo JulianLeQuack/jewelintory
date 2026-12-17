@@ -15,7 +15,7 @@ class ItemFilterTest {
         weightGrams = 5.5,
         stones = "Diamant",
         origin = "Juwelier Meier, Wien",
-        value = 1200.0,
+        valueCents = 120000L,
         photoFile = "a.jpg"
     )
     private val chain = Item(
@@ -25,7 +25,7 @@ class ItemFilterTest {
         weightGrams = 20.0,
         chainLengthCm = 45.0,
         origin = "Erbstück von Oma",
-        value = 80.0
+        valueCents = 8000L
     )
     private val items = listOf(ring, chain)
 

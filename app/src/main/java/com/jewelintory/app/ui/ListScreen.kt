@@ -74,18 +74,39 @@ import java.time.LocalDate
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> Unit) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = viewModel.uiState
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val filtering = query.isNotBlank() || filter.activeCount > 0
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val showReminder by viewModel.backupReminder.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
 
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    var pendingRestore by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val count by viewModel.preview.collectAsStateWithLifecycle()
+    var plain by rememberSaveable { mutableStateOf<String?>(null) }
+    var protectedInput by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var protectedOutput by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val secureExport = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { protectedOutput = it }
+    val secureImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        protectedInput = it
+    }
 
-    LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbar.showSnackbar(it) }
+    }
+    val failure by viewModel.exportFailure.collectAsStateWithLifecycle()
+    failure?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFailure,
+            title = { Text("Sicherung fehlgeschlagen") },
+            text = { Text("$message Bitte das Foto ersetzen oder im Artikel entfernen und erneut sichern.") },
+            confirmButton = { TextButton(onClick = viewModel::dismissFailure) { Text("OK") } }
+        )
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -110,7 +131,9 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
     }
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> pendingRestore = uri }
+    ) { uri ->
+        if (uri != null) viewModel.restore { context.contentResolver.openInputStream(uri) }
+    }
 
     Scaffold(
         topBar = {
@@ -123,7 +146,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                 ),
                 actions = {
                     Box {
-                        IconButton(onClick = { menuOpen = true }) {
+                        IconButton(enabled = !busy, onClick = { menuOpen = true }) {
                             Icon(SaveIcon, contentDescription = "Sicherung", modifier = Modifier.size(ActionIconSize))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -131,14 +154,28 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                                 text = { Text("Sicherung exportieren (.json)") },
                                 onClick = {
                                     menuOpen = false
-                                    startExport()
+                                    plain = "JSON"
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("Liste als PDF exportieren (.pdf)") },
                                 onClick = {
                                     menuOpen = false
-                                    pdfLauncher.launch("jewelintory-${LocalDate.now()}.pdf")
+                                    plain = "PDF"
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mit Passwort sichern") },
+                                onClick = {
+                                    menuOpen = false
+                                    secureExport.launch("jewelintory-${LocalDate.now()}.jewel")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mit Passwort wiederherstellen") },
+                                onClick = {
+                                    menuOpen = false
+                                    secureImport.launch(arrayOf("*/*"))
                                 }
                             )
                             DropdownMenuItem(
@@ -150,7 +187,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                             )
                         }
                     }
-                    IconButton(onClick = { onOpen(0L) }) {
+                    IconButton(enabled = !busy, onClick = { onOpen(0L) }) {
                         Icon(
                             Icons.Default.Add,
                             contentDescription = "Neuer Artikel",
@@ -193,7 +230,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                 }
             }
             Text(
-                text = summary(state, query.isNotBlank() || filter.activeCount > 0),
+                text = if (state.loading) "Artikel werden geladen …" else summary(state, filtering),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -207,7 +244,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(state.items, key = { it.id }) { item ->
-                        ItemCard(item, photos) { onOpen(item.id) }
+                        ItemCard(item, photos) { if (!busy) onOpen(item.id) }
                     }
                 }
             }
@@ -221,7 +258,7 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
             text = {
                 Text(
                     "Seit mindestens einer Woche wurde keine Sicherung exportiert. " +
-                        "Jetzt alle Artikel samt Fotos als .json sichern?"
+                        "Alle Artikel und Fotos unverschlüsselt als JSON sichern?"
                 )
             },
             confirmButton = {
@@ -234,25 +271,111 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
         )
     }
 
-    pendingRestore?.let { uri ->
+    plain?.let { kind ->
         AlertDialog(
-            onDismissRequest = { pendingRestore = null },
-            title = { Text("Sicherung wiederherstellen?") },
-            text = { Text("Alle aktuellen Artikel und Fotos werden durch den Inhalt der Datei ersetzt.") },
+            onDismissRequest = { plain = null },
+            title = { Text("$kind exportieren?") },
+            text = { Text("Fotos, Herkunft und Werte sind unverschlüsselt. Wähle einen privaten Speicherort.") },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingRestore = null
-                    viewModel.restore { context.contentResolver.openInputStream(uri) }
-                }) { Text("Wiederherstellen") }
+                    plain = null
+                    if (kind == "JSON") startExport() else pdfLauncher.launch("jewelintory-${LocalDate.now()}.pdf")
+                }) { Text("Exportieren") }
             },
-            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Abbrechen") } }
+            dismissButton = { TextButton(onClick = { plain = null }) { Text("Abbrechen") } }
+        )
+    }
+
+    protectedOutput?.let { uri ->
+        PasswordDialog(true, {
+            protectedOutput = null
+            viewModel.discardEmptyFile { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+        }) { password ->
+            protectedOutput = null
+            viewModel.export(
+                open = { context.contentResolver.openOutputStream(uri) },
+                discard = { DocumentsContract.deleteDocument(context.contentResolver, uri) },
+                password = password
+            )
+        }
+    }
+    protectedInput?.let { uri ->
+        PasswordDialog(false, { protectedInput = null }) { password ->
+            protectedInput = null
+            viewModel.restore(password) { context.contentResolver.openInputStream(uri) }
+        }
+    }
+
+    count?.let { amount ->
+        AlertDialog(
+            onDismissRequest = { viewModel.confirmRestore(false) },
+            title = { Text("Sicherung wiederherstellen?") },
+            text = {
+                Text(
+                    if (amount == 0) {
+                        "Leere Sicherung! Alle Artikel und Fotos werden gelöscht."
+                    } else {
+                        "$amount Artikel gefunden. Alle aktuellen Artikel und Fotos werden ersetzt."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmRestore(true) }) { Text("Wiederherstellen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.confirmRestore(false) }) { Text("Abbrechen") }
+            }
         )
     }
 }
 
+@Composable
+private fun PasswordDialog(create: Boolean, cancel: () -> Unit, submit: (String) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var repeated by remember { mutableStateOf("") }
+    val mask = androidx.compose.ui.text.input.PasswordVisualTransformation()
+    val options = androidx.compose.foundation.text.KeyboardOptions(
+        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+    )
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text("Passwort") },
+        text = {
+            Column {
+                if (create) Text("Mindestens 12 Zeichen. Ohne Passwort ist die Sicherung verloren.")
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    keyboardOptions = options,
+                    visualTransformation = mask,
+                    label = { Text("Passwort") }
+                )
+                if (create) {
+                    OutlinedTextField(
+                        value = repeated,
+                        onValueChange = { repeated = it },
+                        singleLine = true,
+                        keyboardOptions = options,
+                        visualTransformation = mask,
+                        label = { Text("Wiederholen") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = password.isNotBlank() && (!create || (password.length >= 12 && password == repeated)),
+                onClick = { submit(password) }
+            ) { Text("Weiter") }
+        },
+        dismissButton = { TextButton(onClick = cancel) { Text("Abbrechen") } }
+    )
+}
+
 private fun summary(state: ListUiState, filtering: Boolean): String {
     val count = if (filtering) "${state.items.size} von ${state.totalCount} Artikeln" else "${state.totalCount} Artikel"
-    return if (state.shownValue > 0) "$count · ${formatEuro(state.shownValue)}" else count
+    return if (state.shownValue.signum() > 0) "$count · ${formatEuro(state.shownValue)}" else count
 }
 
 @Composable

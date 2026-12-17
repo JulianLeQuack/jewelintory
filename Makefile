@@ -14,7 +14,8 @@ KOTLIN_FILES = "app/src/**/*.kt" "*.kts" "app/*.kts"
 
 setup:          ## Werkzeuge laden (ktlint, geprüft per SHA-256) und Gradle-Wrapper vorbereiten
 > @mkdir -p build/tools
-> @test -f $(KTLINT_JAR) || curl -fsSL -o $(KTLINT_JAR) $(KTLINT_URL)
+> @test -f $(KTLINT_JAR) || curl -fsSL -o $(KTLINT_JAR) $(KTLINT_URL) || \
+>   curl -fsSL -o $(KTLINT_JAR) $(subst repo.maven.apache.org,repo1.maven.org,$(KTLINT_URL))
 > @echo "$(KTLINT_SHA256)  $(KTLINT_JAR)" | sha256sum -c - >/dev/null
 > @$(GRADLE) --version >/dev/null
 

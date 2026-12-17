@@ -1,6 +1,7 @@
 package com.jewelintory.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.jewelintory.app.data.AppDatabase
@@ -50,11 +51,13 @@ class BackupManagerTest {
 
     @Test
     fun `Export und Wiederherstellung ergeben denselben Bestand inklusive Foto`() = runBlocking {
-        val photoBytes = byteArrayOf(1, 2, 3, 4, 5)
+        val photoBytes = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, it)
+        }.toByteArray()
         photos.file("p.jpg").writeBytes(photoBytes)
         val dao = db.itemDao()
         dao.upsert(Item(alloy = "Gold", karat = 18, weightGrams = 5.5, stones = "Diamant", photoFile = "p.jpg"))
-        dao.upsert(Item(alloy = "Silber", chainLengthCm = 45.0, origin = "Wien", value = 80.0))
+        dao.upsert(Item(alloy = "Silber", chainLengthCm = 45.0, origin = "Wien", valueCents = 8000L))
         val before = dao.getAll()
         val file = export()
 
@@ -148,12 +151,63 @@ class BackupManagerTest {
         val dao = db.itemDao()
         dao.upsert(Item(alloy = "Gold"))
 
-        listOf("kein json", "{}", """{"format":"anders","version":1,"items":[]}""").forEach { content ->
+        listOf(
+            "kein json",
+            "{}",
+            """{"format":"anders","version":1,"items":[]}""",
+            """{"format":"jewelintory","version":1}""",
+            """{"format":"jewelintory","items":[]}""",
+            """{"format":"jewelintory","version":1,"items":[],"items":[]}""",
+            """{"format":"jewelintory","version":1,"items":[]} true"""
+        ).forEach { content ->
             assertThrows(BackupException::class.java) {
                 runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
             }
         }
         assertEquals(listOf("Gold"), dao.getAll().map { it.alloy })
+    }
+
+    @Test
+    fun `fehlendes Foto bricht Export ab`() {
+        runBlocking { db.itemDao().upsert(Item(id = 7, name = "Ring", photoFile = "fehlt.jpg")) }
+        val error = assertThrows(BackupException::class.java) { export() }
+        assertEquals("Sicherung abgebrochen. Ring (#7): Foto fehlt.", error.message)
+    }
+
+    @Test
+    fun `zu grosses Foto nennt Art und ID bei fehlendem Namen`() {
+        java.io.RandomAccessFile(photos.file("gross.jpg"), "rw").use { it.setLength(4L * 1024 * 1024 + 1) }
+        runBlocking { db.itemDao().upsert(Item(id = 8, type = "Kette", photoFile = "gross.jpg")) }
+        val error = assertThrows(BackupException::class.java) { export() }
+        assertEquals("Sicherung abgebrochen. Kette (#8): Foto größer als 4 MiB.", error.message)
+    }
+
+    @Test
+    fun `Abbruch nach Vorschau behaelt Bestand`() = runBlocking {
+        val empty = export()
+        db.itemDao().upsert(Item(name = "Alt"))
+        backup.restore(empty.inputStream()) { false }
+        assertEquals("Alt", db.itemDao().getAll().single().name)
+    }
+
+    @Test
+    fun `geschuetzte Sicherung prueft Passwort und Inhalt`() {
+        val out = ByteArrayOutputStream()
+        val password = "test-passwort-42"
+        runBlocking {
+            db.itemDao().upsert(Item(name = "Ring", valueCents = 1234L))
+            backup.export(out, password)
+            db.itemDao().deleteAll()
+        }
+        val bytes = out.toByteArray()
+        assertThrows(BackupException::class.java) {
+            runBlocking { backup.restore(bytes.inputStream(), "falsch") }
+        }
+        runBlocking {
+            assertEquals(0, db.itemDao().getAll().size)
+            backup.restore(bytes.inputStream(), password)
+            assertEquals(1234L, db.itemDao().getAll().single().valueCents)
+        }
     }
 
     @Test
@@ -177,7 +231,7 @@ class BackupManagerTest {
     @Test
     fun `doppelte IDs werden abgelehnt und hinterlassen keine Fotos`() = runBlocking {
         db.itemDao().upsert(Item(alloy = "Gold"))
-        val item = """{"id":5,"photo":"AQID"}"""
+        val item = """{"id":5}"""
         val content = """{"format":"jewelintory","version":1,"items":[$item,$item]}"""
         assertThrows(BackupException::class.java) {
             runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
@@ -188,7 +242,12 @@ class BackupManagerTest {
 
     @Test
     fun `Fehler beim Lesen hinterlaesst keine Foto-Dateien`() = runBlocking {
-        val content = """{"format":"jewelintory","version":1,"items":[{"photo":"AQID"},{"karat":99}]}"""
+        val bytes = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, it)
+        }
+        val photo = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        val items = """[{"id":1,"photo":"$photo"},{"id":2,"karat":99}]"""
+        val content = """{"format":"jewelintory","version":1,"items":$items}"""
         assertThrows(BackupException::class.java) {
             runBlocking { backup.restore(ByteArrayInputStream(content.toByteArray())) }
         }

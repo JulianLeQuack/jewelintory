@@ -57,6 +57,7 @@ class AppTestRule : TestRule {
     private var scenario: ActivityScenario<MainActivity>? = null
 
     fun launch() {
+        scenario?.close()
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 

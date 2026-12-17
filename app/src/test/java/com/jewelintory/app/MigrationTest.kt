@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.jewelintory.app.data.AppDatabase
 import com.jewelintory.app.data.MIGRATION_1_2
 import com.jewelintory.app.data.MIGRATION_2_3
+import com.jewelintory.app.data.MIGRATION_3_4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,7 +33,7 @@ class MigrationTest {
                     "karat INTEGER, origin TEXT NOT NULL, value REAL, createdAt INTEGER NOT NULL)"
             )
             old.execSQL(
-                "INSERT INTO items VALUES (1, 'a.jpg', 'Gold', 5.5, NULL, 'Diamant', 18, 'Wien', 1200.0, 42)"
+                "INSERT INTO items VALUES (1, 'a.jpg', 'Gold', 5.5, NULL, 'Diamant', 18, 'Wien', 1.005, 42)"
             )
             old.version = 1
         }
@@ -40,9 +41,10 @@ class MigrationTest {
             context,
             AppDatabase::class.java,
             name
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             val item = db.itemDao().getAll().single()
+            assertEquals(101L, item.valueCents)
             assertEquals("Gold", item.alloy)
             assertEquals(5.5, item.weightGrams!!, 0.0)
             assertEquals("a.jpg", item.photoFile)
@@ -79,7 +81,7 @@ class MigrationTest {
             old.version = 2
         }
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
         try {
             val item = db.itemDao().getAll().single()

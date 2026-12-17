@@ -43,7 +43,7 @@ class PdfExportTest {
                     type = "Ring",
                     alloy = "GG",
                     ringSize = 54.0,
-                    value = 900.0,
+                    valueCents = 90000L,
                     photoFile = photo("pdf.jpg")
                 ),
                 null
@@ -57,11 +57,22 @@ class PdfExportTest {
         compose.waitUntilExists(hasText("2 Artikel", substring = true))
         compose.onNodeWithContentDescription("Sicherung").performClick()
         compose.onNodeWithText("Liste als PDF exportieren (.pdf)").performClick()
+        compose.onNodeWithText("Exportieren").performClick()
         compose.waitUntilExists(hasText("2 Artikel als PDF exportiert (1 Seite)"))
 
         assertTrue("PDF fehlt", target.isFile)
         assertEquals("%PDF", target.readBytes().copyOfRange(0, 4).decodeToString())
         assertEquals(1, pageCount(target))
+    }
+
+    @Test
+    fun langerEintragErhaeltFolgeseiten() {
+        val target = sharedFile("lang.pdf")
+        val item = Item(name = "Ring", stones = "Diamant ".repeat(2000))
+        val result = target.outputStream().use { app.pdf.write(listOf(item), it) }
+        assertEquals(1, result.items)
+        assertTrue(result.pages > 1)
+        assertEquals(result.pages, pageCount(target))
     }
 
     @Test
@@ -77,7 +88,7 @@ class PdfExportTest {
                 heightMm = 5.0,
                 thicknessMm = 2.0,
                 origin = "Juwelier Meier, Kärntner Straße 12, 1010 Wien",
-                value = 1000.0 * i,
+                valueCents = 100000L * i,
                 photoFile = if (i % 3 == 0) shared else null
             )
         }
