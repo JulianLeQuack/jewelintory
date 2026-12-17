@@ -42,9 +42,23 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
             """
             INSERT INTO items_new SELECT id, photoFile, name, type, alloy, weightGrams, weightUnit,
                 chainLengthCm, widthMm, heightMm, thicknessMm, diameterMm, ringSize, stones, karat,
-                origin, CAST(ROUND(value * 100) AS INTEGER), createdAt FROM items
+                origin, NULL, createdAt FROM items
             """.trimIndent()
         )
+        // Wie beim JSON-Import dezimal runden, damit z. B. 1,005 € zu 101 Cent wird.
+        db.compileStatement("UPDATE items_new SET valueCents = ? WHERE id = ?").use { update ->
+            db.query("SELECT id, value FROM items WHERE value IS NOT NULL").use { rows ->
+                while (rows.moveToNext()) {
+                    val cents = java.math.BigDecimal.valueOf(rows.getDouble(1))
+                        .movePointRight(2)
+                        .setScale(0, java.math.RoundingMode.HALF_UP)
+                        .longValueExact()
+                    update.bindLong(1, cents)
+                    update.bindLong(2, rows.getLong(0))
+                    update.executeUpdateDelete()
+                }
+            }
+        }
         db.execSQL("DROP TABLE items")
         db.execSQL("ALTER TABLE items_new RENAME TO items")
     }

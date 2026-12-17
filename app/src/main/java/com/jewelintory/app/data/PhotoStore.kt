@@ -99,7 +99,7 @@ class PhotoStore(private val context: Context) {
     }
 
     private fun openOrThrow(uri: Uri): InputStream =
-        context.contentResolver.openInputStream(uri) ?: throw PhotoImportException("Bildquelle nicht lesbar ($uri)")
+        context.contentResolver.openInputStream(uri) ?: throw PhotoImportException("Bildquelle nicht lesbar")
 
     private fun rotate(bitmap: Bitmap, orientation: Int): Bitmap {
         val matrix = Matrix().apply {

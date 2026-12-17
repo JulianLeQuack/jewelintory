@@ -157,6 +157,16 @@ class ListViewModel(
     val preview = MutableStateFlow<Int?>(null)
     private var decision = CompletableDeferred<Boolean>()
 
+    fun discardEmptyFile(discard: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                discard()
+            } catch (_: Exception) {
+                messageChannel.send("Leere Datei konnte nicht entfernt werden.")
+            }
+        }
+    }
+
     fun confirmRestore(accept: Boolean) {
         decision.complete(accept)
     }

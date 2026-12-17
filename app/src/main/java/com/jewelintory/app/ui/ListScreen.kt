@@ -275,7 +275,10 @@ fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> U
     }
 
     protectedOutput?.let { uri ->
-        PasswordDialog(true, { protectedOutput = null }) { password ->
+        PasswordDialog(true, {
+            protectedOutput = null
+            viewModel.discardEmptyFile { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+        }) { password ->
             protectedOutput = null
             viewModel.export(
                 open = { context.contentResolver.openOutputStream(uri) },
