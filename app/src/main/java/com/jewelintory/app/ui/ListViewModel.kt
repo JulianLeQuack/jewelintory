@@ -12,10 +12,12 @@ import com.jewelintory.app.data.ItemRepository
 import com.jewelintory.app.data.PdfExporter
 import com.jewelintory.app.data.filterOptions
 import com.jewelintory.app.data.filtered
+import com.jewelintory.app.data.totalEuro
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,7 +35,7 @@ import kotlinx.coroutines.withContext
 data class ListUiState(
     val items: List<Item> = emptyList(),
     val totalCount: Int = 0,
-    val shownValue: Double = 0.0,
+    val shownValue: java.math.BigDecimal = java.math.BigDecimal.ZERO,
     /** Auswahl der Filter-Drop-downs: vorhandene Werte aller Artikel. */
     val types: List<String> = emptyList(),
     val origins: List<String> = emptyList(),
@@ -61,17 +64,20 @@ class ListViewModel(
     /** Dialog "Sicherung empfohlen": einmal beim Start geprüft, solange dieses ViewModel lebt. */
     val backupReminder: StateFlow<Boolean> = reminderState
 
+    private val catalog = repository.items.map { items ->
+        ListUiState(
+            items = items,
+            totalCount = items.size,
+            types = items.filterOptions { it.type },
+            origins = items.filterOptions { it.origin },
+            loading = false
+        )
+    }
+
     val uiState: StateFlow<ListUiState> =
-        combine(repository.items, queryState, filterState) { items, query, filter ->
-            val shown = items.filtered(query, filter)
-            ListUiState(
-                items = shown,
-                totalCount = items.size,
-                shownValue = shown.sumOf { it.value ?: 0.0 },
-                types = items.filterOptions { it.type },
-                origins = items.filterOptions { it.origin },
-                loading = false
-            )
+        combine(catalog, queryState, filterState) { all, query, filter ->
+            val shown = all.items.filtered(query, filter)
+            all.copy(items = shown, shownValue = shown.totalEuro())
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUiState())
 
@@ -79,6 +85,7 @@ class ListViewModel(
         viewModelScope.launch {
             val due = withContext(Dispatchers.IO) { reminder.isDue(hasItems = repository.items.first().isNotEmpty()) }
             if (due) reminderState.value = true
+            repository.prune()
         }
     }
 
@@ -105,11 +112,11 @@ class ListViewModel(
      * [open] öffnet den Zielstrom, z. B. über den ContentResolver; der Aufruf läuft im Hintergrund.
      * [discard] löscht die Zieldatei, wenn der Export scheitert, damit keine halbe Sicherung liegen bleibt.
      */
-    fun export(open: () -> OutputStream?, discard: () -> Unit = {}) = runBackup {
+    fun export(open: () -> OutputStream?, discard: () -> Unit = {}, password: String? = null) = runBackup {
         val exported = withContext(Dispatchers.IO) {
             try {
                 val stream = open() ?: throw BackupException("Die Datei konnte nicht angelegt werden.")
-                stream.use { backup.export(it) }
+                stream.use { backup.export(it, password) }
             } catch (e: Exception) {
                 try {
                     discard()
@@ -143,12 +150,29 @@ class ListViewModel(
         "${result.items} Artikel als PDF exportiert ($pages)"
     }
 
-    fun restore(open: () -> InputStream?) = runBackup {
+    val preview = MutableStateFlow<Int?>(null)
+    private var decision = CompletableDeferred<Boolean>()
+
+    fun confirmRestore(accept: Boolean) {
+        decision.complete(accept)
+    }
+
+    fun restore(password: String? = null, open: () -> InputStream?) = runBackup {
         val restored = withContext(Dispatchers.IO) {
             val stream = open() ?: throw BackupException("Die Datei konnte nicht geöffnet werden.")
-            stream.use { backup.restore(it) }
+            stream.use {
+                backup.restore(it, password) { count ->
+                    decision = CompletableDeferred()
+                    preview.value = count
+                    try {
+                        decision.await()
+                    } finally {
+                        preview.value = null
+                    }
+                }
+            }
         }
-        "$restored Artikel wiederhergestellt"
+        if (restored < 0) "Abgebrochen" else "$restored Artikel wiederhergestellt"
     }
 
     private fun runBackup(action: suspend () -> String) {

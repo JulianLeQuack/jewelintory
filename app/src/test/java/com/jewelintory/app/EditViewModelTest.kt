@@ -81,15 +81,15 @@ class EditViewModelTest {
         vm.importPhoto(Uri.fromFile(File(photos.dir, "fehlt.jpg")))
         waitUntil { vm.photoError != null }
         assertNull(vm.form.photoFile)
-        assertTrue(vm.photoError!!.contains("FileNotFoundException"))
+        assertTrue(vm.photoError!!.contains("Datei nicht gefunden"))
     }
 
     @Test
     fun `Fehlertext nennt die Ursache des Foto-Fehlers`() {
         val reason = photoErrorMessage(PhotoImportException("Bildformat nicht lesbar (image/heic)"))
         assertTrue(reason.startsWith("Das Foto konnte nicht geladen werden."))
-        assertTrue(reason.contains("image/heic"))
-        assertTrue(photoErrorMessage(SecurityException("keine Berechtigung")).contains("SecurityException"))
+        assertFalse(reason.contains("image/heic"))
+        assertTrue(photoErrorMessage(SecurityException("keine Berechtigung")).contains("Zugriff verweigert"))
     }
 
     @Test

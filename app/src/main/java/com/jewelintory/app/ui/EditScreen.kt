@@ -76,6 +76,7 @@ import com.jewelintory.app.ui.theme.DeepGreen
 import com.jewelintory.app.ui.theme.Gold
 import com.jewelintory.app.util.groupThousands
 import com.jewelintory.app.util.normalizeNumberInput
+import com.jewelintory.app.util.validNumberEdit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,13 +103,13 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                     Text(if (isNew) "Neuer Artikel" else "Artikel bearbeiten", fontWeight = FontWeight.SemiBold)
                 },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(enabled = !viewModel.busy, onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
                     }
                 },
                 actions = {
                     if (!isNew) {
-                        IconButton(onClick = { showDeleteDialog = true }) {
+                        IconButton(enabled = !viewModel.busy, onClick = { showDeleteDialog = true }) {
                             Icon(Icons.Default.Delete, contentDescription = "Artikel löschen")
                         }
                     }
@@ -166,7 +167,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                     .fillMaxWidth()
                     .height(220.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable { showPhotoDialog = true }
+                    .clickable(enabled = !viewModel.busy) { showPhotoDialog = true }
             )
             viewModel.photoError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -204,7 +205,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
                 WEIGHT_UNITS.forEach { unit ->
                     FilterChip(
                         selected = form.weightUnit == unit,
-                        onClick = { viewModel.update { it.copy(weightUnit = unit) } },
+                        onClick = { viewModel.update { it.withUnit(unit) } },
                         label = { Text(if (unit == WEIGHT_UNIT_CT) "Karat (ct)" else "Gramm (g)") }
                     )
                 }
@@ -225,6 +226,7 @@ fun EditScreen(viewModel: EditViewModel, photos: PhotoStore, isNew: Boolean, onC
             Field("Wert (€)", form.value, KeyboardType.Decimal, errors.value, last = true, unit = "€") { v ->
                 viewModel.update { it.copy(value = v) }
             }
+            viewModel.writeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (errors.any) {
                 Text(
                     "Bitte die markierten Felder prüfen.",
@@ -311,6 +313,9 @@ private fun Field(
     OutlinedTextField(
         value = value,
         onValueChange = { text ->
+            if ((decimal || keyboard == KeyboardType.Number) && !validNumberEdit(text, decimal)) {
+                return@OutlinedTextField
+            }
             onChange(
                 when (keyboard) {
                     KeyboardType.Decimal -> normalizeNumberInput(text)

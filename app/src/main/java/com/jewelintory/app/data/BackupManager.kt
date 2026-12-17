@@ -1,5 +1,6 @@
 package com.jewelintory.app.data
 
+import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
@@ -11,6 +12,7 @@ import java.io.OutputStreamWriter
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 class BackupException(message: String) : Exception(message)
@@ -24,7 +26,13 @@ class BackupException(message: String) : Exception(message)
  */
 class BackupManager(private val db: AppDatabase, private val photos: PhotoStore) {
 
-    suspend fun export(out: OutputStream): Int = withContext(Dispatchers.IO) {
+    suspend fun export(out: OutputStream, password: String? = null): Int = photos.exclusive {
+        withContext(Dispatchers.IO) {
+            write(password?.let { ProtectedBackup.encrypt(out, it) } ?: out)
+        }
+    }
+
+    private suspend fun write(out: OutputStream): Int {
         val items = db.itemDao().getAll()
         JsonWriter(OutputStreamWriter(out, Charsets.UTF_8).buffered()).use { w ->
             w.beginObject()
@@ -36,7 +44,7 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
             w.endArray()
             w.endObject()
         }
-        items.size
+        return items.size
     }
 
     private fun writeItem(w: JsonWriter, item: Item) {
@@ -56,10 +64,18 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
         w.name("stones").value(item.stones)
         w.name("karat").value(item.karat)
         w.name("origin").value(item.origin)
-        w.name("value").value(item.value)
+        w.name("value").value(item.valueCents?.let { java.math.BigDecimal.valueOf(it, 2) })
         w.name("createdAt").value(item.createdAt)
-        val photo = item.photoFile?.let { photos.file(it) }?.takeIf { it.isFile }
-        w.name("photo").value(photo?.let { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) })
+        val photo = item.photoFile?.let {
+            val file = photos.file(it)
+            if (!file.isFile || file.length() !in 1L..MAX_BYTES) {
+                throw BackupException("Foto fehlt oder ist zu groß. Sicherung abgebrochen.")
+            }
+            val bytes = file.readBytes()
+            checkPhoto(bytes)
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }
+        w.name("photo").value(photo)
         w.endObject()
     }
 
@@ -67,48 +83,77 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
      * Ersetzt den kompletten Bestand durch den Inhalt der Datei und gibt die Anzahl Artikel zurück.
      * Die Datei wird zuerst vollständig gelesen; bei einem Fehler bleibt der bisherige Bestand unverändert.
      */
-    suspend fun restore(input: InputStream): Int = withContext(Dispatchers.IO) {
-        val newPhotos = mutableListOf<String>()
-        try {
-            val items = parse(input, newPhotos)
-            val oldPhotos = db.itemDao().getAll().mapNotNull { it.photoFile }
-            db.itemDao().replaceAll(items)
-            oldPhotos.forEach { photos.delete(it) }
-            items.size
-        } catch (e: Exception) {
-            newPhotos.forEach { photos.delete(it) }
-            throw if (e is BackupException || e is CancellationException) e else BackupException(INVALID_FILE)
-        } catch (e: OutOfMemoryError) {
-            newPhotos.forEach { photos.delete(it) }
-            throw BackupException("Die Sicherung enthält ein zu großes Foto.")
+    suspend fun restore(
+        input: InputStream,
+        password: String? = null,
+        confirm: suspend (Int) -> Boolean = { true }
+    ): Int = photos.exclusive {
+        withContext(Dispatchers.IO) {
+            val newPhotos = mutableListOf<String>()
+            var committed = false
+            try {
+                val source = password?.let { ProtectedBackup.decrypt(input, it) } ?: input
+                val items = parse(source, newPhotos)
+                if (!confirm(items.size)) return@withContext -1
+                val oldPhotos = db.itemDao().getAll().mapNotNull { it.photoFile }
+                withContext(NonCancellable) {
+                    db.itemDao().replaceAll(items)
+                    committed = true
+                    oldPhotos.forEach { photos.delete(it) }
+                }
+                items.size
+            } catch (e: Exception) {
+                if (e is BackupException || e is CancellationException) throw e
+                throw BackupException(if (password == null) INVALID_FILE else "Passwort oder Datei ungültig.")
+            } finally {
+                if (!committed) newPhotos.forEach { photos.delete(it) }
+            }
         }
+    }
+
+    private fun checkPhoto(bytes: ByteArray) {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (options.outWidth !in 1..PhotoStore.MAX_EDGE || options.outHeight !in 1..PhotoStore.MAX_EDGE) {
+            throw BackupException("Ungültiges oder zu großes Foto.")
+        }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw BackupException("Foto nicht lesbar.")
+        bitmap.recycle()
     }
 
     private fun parse(input: InputStream, newPhotos: MutableList<String>): List<Item> {
         val items = mutableListOf<Item>()
-        var formatOk = false
-        JsonReader(InputStreamReader(input, Charsets.UTF_8).buffered()).use { r ->
+        val keys = mutableSetOf<String>()
+        JsonReader(LimitedReader(InputStreamReader(input, Charsets.UTF_8.newDecoder()))).use { r ->
             r.beginObject()
             while (r.hasNext()) {
-                when (r.nextName()) {
-                    "format" -> formatOk = r.nextString() == FORMAT
+                val key = r.nextName()
+                require(keys.add(key))
+                when (key) {
+                    "format" -> require(r.nextString() == FORMAT)
                     "version" -> {
                         val version = r.nextInt()
+                        require(version > 0)
                         if (version > VERSION) {
                             throw BackupException("Die Sicherung stammt aus einer neueren App-Version (v$version).")
                         }
                     }
                     "items" -> {
                         r.beginArray()
-                        while (r.hasNext()) items += readItem(r, newPhotos)
+                        while (r.hasNext()) {
+                            require(items.size < 100_000)
+                            items += readItem(r, newPhotos)
+                        }
                         r.endArray()
                     }
                     else -> r.skipValue()
                 }
             }
             r.endObject()
+            require(r.peek() == JsonToken.END_DOCUMENT)
         }
-        if (!formatOk) throw BackupException(INVALID_FILE)
+        if (!keys.containsAll(listOf("format", "version", "items"))) throw BackupException(INVALID_FILE)
         // Doppelte IDs würden sich beim Einfügen gegenseitig ersetzen und Fotos verwaisen lassen.
         val ids = items.map { it.id }.filter { it != 0L }
         if (ids.size != ids.toSet().size) throw BackupException(INVALID_FILE)
@@ -117,10 +162,13 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
 
     private fun readItem(r: JsonReader, newPhotos: MutableList<String>): Item {
         var item = Item()
+        val keys = mutableSetOf<String>()
         r.beginObject()
         while (r.hasNext()) {
-            when (r.nextName()) {
-                "id" -> item = item.copy(id = r.nextLong())
+            val key = r.nextName()
+            require(keys.add(key))
+            when (key) {
+                "id" -> item = item.copy(id = r.nextLong().also { require(it > 0) })
                 "name" -> item = item.copy(name = r.stringOrNull().orEmpty())
                 "type" -> item = item.copy(type = r.stringOrNull().orEmpty())
                 "alloy" -> item = item.copy(alloy = r.stringOrNull().orEmpty())
@@ -137,23 +185,33 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
                 "stones" -> item = item.copy(stones = r.stringOrNull().orEmpty())
                 "karat" -> item = item.copy(karat = r.intOrNull()?.also { require(it in 1..MAX_KARAT) })
                 "origin" -> item = item.copy(origin = r.stringOrNull().orEmpty())
-                "value" -> item = item.copy(value = r.doubleOrNull())
+                "value" -> item = item.copy(
+                    valueCents = r.stringOrNull()?.let {
+                        val amount = it.toBigDecimal()
+                        require(amount.signum() >= 0 && amount.scale() in -20..1000)
+                        amount.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+                    }
+                )
                 "createdAt" -> item = item.copy(createdAt = r.nextLong())
-                "photo" -> r.stringOrNull()?.let { encoded ->
+                "photo" -> r.stringOrNull(6_000_000)?.let { encoded ->
                     val name = UUID.randomUUID().toString() + ".jpg"
-                    photos.file(name).writeBytes(Base64.decode(encoded, Base64.DEFAULT))
+                    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                    require(bytes.size <= MAX_BYTES)
+                    checkPhoto(bytes)
                     newPhotos += name
+                    photos.file(name).writeBytes(bytes)
                     item = item.copy(photoFile = name)
                 }
                 else -> r.skipValue()
             }
         }
         r.endObject()
+        require("id" in keys)
         return item
     }
 
-    private fun JsonReader.stringOrNull(): String? =
-        if (peek() == JsonToken.NULL) nextNull().let { null } else nextString()
+    private fun JsonReader.stringOrNull(limit: Int = 65536): String? =
+        if (peek() == JsonToken.NULL) nextNull().let { null } else nextString().also { require(it.length <= limit) }
 
     private fun JsonReader.doubleOrNull(): Double? = if (peek() == JsonToken.NULL) {
         nextNull().let { null }
@@ -164,6 +222,7 @@ class BackupManager(private val db: AppDatabase, private val photos: PhotoStore)
     private fun JsonReader.intOrNull(): Int? = if (peek() == JsonToken.NULL) nextNull().let { null } else nextInt()
 
     companion object {
+        private const val MAX_BYTES = 4L * 1024 * 1024
         const val FORMAT = "jewelintory"
         const val VERSION = 1
         private const val INVALID_FILE = "Die Datei ist keine lesbare Jewelintory-Sicherung."

@@ -55,7 +55,8 @@ class PdfExporter(private val photos: PhotoStore) {
 
     /** Schreibt das PDF nach [out]; [today] steht im Kopf. */
     fun write(items: List<Item>, out: OutputStream, today: LocalDate = LocalDate.now()): PdfExport {
-        val blocks = items.map { layout(it) }
+        val parts = items.flatMap { item -> layout(item).map { item to it } }
+        val blocks = parts.map { it.second }
         val available = PAGE_HEIGHT - MARGIN - FOOTER
         val pages = paginate(
             blocks.map { it.height },
@@ -63,10 +64,10 @@ class PdfExporter(private val photos: PhotoStore) {
             otherPages = available - MARGIN - HEADER
         )
         val stand = "Stand ${today.format(DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.GERMANY))}"
-        val total = items.sumOf { it.value ?: 0.0 }
+        val total = items.totalEuro()
         val summary = buildString {
             append(stand).append(" · ").append(items.size).append(" Artikel")
-            if (total > 0) append(" · Gesamtwert ").append(formatEuro(total))
+            if (total.signum() > 0) append(" · Gesamtwert ").append(formatEuro(total))
         }
         val document = PdfDocument()
         try {
@@ -84,7 +85,7 @@ class PdfExporter(private val photos: PhotoStore) {
                 }
                 canvas.drawLine(MARGIN, y - 10f, PAGE_WIDTH - MARGIN, y - 10f, goldLine)
                 indices.forEach { i ->
-                    draw(canvas, items[i], blocks[i], y)
+                    draw(canvas, parts[i].first, blocks[i], y)
                     y += blocks[i].height
                     canvas.drawLine(MARGIN, y - BLOCK_GAP / 2, PAGE_WIDTH - MARGIN, y - BLOCK_GAP / 2, line)
                 }
@@ -107,13 +108,41 @@ class PdfExporter(private val photos: PhotoStore) {
     /** Zeilen eines Blocks und seine Höhe; lange Werte werden umgebrochen. */
     private class Block(val title: List<String>, val details: List<Pair<String, List<String>>>, val height: Float)
 
-    private fun layout(item: Item): Block {
+    private fun layout(item: Item): List<Block> {
         val titleLines = wrap(item.pdfTitle(), itemTitle, textWidth)
         val details = item.pdfDetails().map { (name, value) ->
             name to wrap(value, body, textWidth - LABEL_WIDTH)
         }
-        val textHeight = titleLines.size * TITLE_LINE + 4f + details.sumOf { it.second.size } * LINE_HEIGHT
-        return Block(titleLines, details, maxOf(PHOTO, textHeight) + BLOCK_GAP)
+        val limit = PAGE_HEIGHT - 2 * MARGIN - FOOTER - FIRST_HEADER - BLOCK_GAP
+        val chunks = mutableListOf<Block>()
+        val titles = mutableListOf<String>()
+        val fields = mutableListOf<Pair<String, List<String>>>()
+        var height = 4f
+
+        fun finish() {
+            chunks += Block(titles.toList(), fields.toList(), maxOf(PHOTO, height) + BLOCK_GAP)
+            titles.clear()
+            fields.clear()
+            height = 4f
+        }
+
+        titleLines.forEach {
+            if (height + TITLE_LINE > limit) finish()
+            titles += it
+            height += TITLE_LINE
+        }
+        details.forEach { (name, lines) ->
+            var offset = 0
+            while (offset < lines.size) {
+                if (height + LINE_HEIGHT > limit) finish()
+                val end = minOf(lines.size, offset + ((limit - height) / LINE_HEIGHT).toInt())
+                fields += name to lines.subList(offset, end)
+                height += (end - offset) * LINE_HEIGHT
+                offset = end
+            }
+        }
+        finish()
+        return chunks
     }
 
     private fun draw(canvas: Canvas, item: Item, block: Block, top: Float) {

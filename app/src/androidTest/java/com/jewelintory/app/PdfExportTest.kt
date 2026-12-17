@@ -57,6 +57,7 @@ class PdfExportTest {
         compose.waitUntilExists(hasText("2 Artikel", substring = true))
         compose.onNodeWithContentDescription("Sicherung").performClick()
         compose.onNodeWithText("Liste als PDF exportieren (.pdf)").performClick()
+        compose.onNodeWithText("Exportieren").performClick()
         compose.waitUntilExists(hasText("2 Artikel als PDF exportiert (1 Seite)"))
 
         assertTrue("PDF fehlt", target.isFile)
