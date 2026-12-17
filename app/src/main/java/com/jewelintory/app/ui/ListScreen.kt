@@ -47,7 +47,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,8 +74,7 @@ import java.time.LocalDate
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListScreen(viewModel: ListViewModel, photos: PhotoStore, onOpen: (Long) -> Unit) {
-    // Der Listen-Flow läuft bereits im ViewModel. Auch während des NavHost-Übergangs abonnieren.
-    val state by viewModel.uiState.collectAsState()
+    val state = viewModel.uiState
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val filtering = query.isNotBlank() || filter.activeCount > 0

@@ -1,6 +1,9 @@
 package com.jewelintory.app.ui
 
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.BackupException
@@ -20,17 +23,12 @@ import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,36 +71,55 @@ class ListViewModel(
     /** Dialog "Sicherung empfohlen": einmal beim Start geprüft, solange dieses ViewModel lebt. */
     val backupReminder: StateFlow<Boolean> = reminderState
 
-    private var firstLoad = true
+    var uiState by mutableStateOf(ListUiState())
+        private set
 
-    private val catalog = repository.items.onEach { items ->
-        if (firstLoad) {
-            firstLoad = false
-            viewModelScope.launch(Dispatchers.IO) {
-                if (reminder.isDue(hasItems = items.isNotEmpty())) reminderState.value = true
-                try {
-                    repository.prune()
-                } catch (_: android.database.SQLException) {
-                    Log.w(TAG, "Fotobereinigung übersprungen")
+    private var catalog = ListUiState()
+    private var filtering: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.items.collect { items ->
+                val first = catalog.loading
+                catalog = withContext(Dispatchers.Default) {
+                    ListUiState(
+                        items = items,
+                        totalCount = items.size,
+                        types = items.filterOptions { it.type },
+                        origins = items.filterOptions { it.origin },
+                        loading = false
+                    )
                 }
+                refresh()
+                if (first) onFirstLoad(items.isNotEmpty())
             }
         }
-    }.map { items ->
-        ListUiState(
-            items = items,
-            totalCount = items.size,
-            types = items.filterOptions { it.type },
-            origins = items.filterOptions { it.origin },
-            loading = false
-        )
     }
 
-    val uiState: StateFlow<ListUiState> =
-        combine(catalog, queryState, filterState) { all, query, filter ->
-            val shown = all.items.filtered(query, filter)
-            all.copy(items = shown, shownValue = shown.totalEuro())
-        }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, ListUiState())
+    private fun onFirstLoad(hasItems: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (reminder.isDue(hasItems)) reminderState.value = true
+            try {
+                repository.prune()
+            } catch (_: android.database.SQLException) {
+                Log.w(TAG, "Fotobereinigung übersprungen")
+            }
+        }
+    }
+
+    private fun refresh() {
+        val all = catalog
+        if (all.loading) return
+        val query = queryState.value
+        val filter = filterState.value
+        filtering?.cancel()
+        filtering = viewModelScope.launch {
+            uiState = withContext(Dispatchers.Default) {
+                val shown = all.items.filtered(query, filter)
+                all.copy(items = shown, shownValue = shown.totalEuro())
+            }
+        }
+    }
 
     /** "Später" (oder Dialog weggetippt): erst in 7 Tagen wieder erinnern. */
     fun postponeBackup() {
@@ -117,10 +134,12 @@ class ListViewModel(
 
     fun setQuery(text: String) {
         queryState.value = text
+        refresh()
     }
 
     fun setFilter(filter: ItemFilter) {
         filterState.value = filter
+        refresh()
     }
 
     /**
