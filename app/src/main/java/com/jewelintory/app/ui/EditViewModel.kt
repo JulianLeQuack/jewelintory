@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jewelintory.app.data.Item
 import com.jewelintory.app.data.ItemRepository
+import com.jewelintory.app.data.PhotoImportException
 import com.jewelintory.app.data.PhotoStore
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,11 @@ private const val PHOTO_ERROR = "Das Foto konnte nicht geladen werden."
 internal fun photoErrorMessage(e: Throwable): String = when (e) {
     is SecurityException -> "$PHOTO_ERROR Zugriff verweigert."
     is java.io.FileNotFoundException -> "$PHOTO_ERROR Datei nicht gefunden."
+    is PhotoImportException -> if (e.message?.startsWith("Bildformat nicht lesbar") == true) {
+        "$PHOTO_ERROR Bildformat nicht lesbar."
+    } else {
+        "$PHOTO_ERROR Bitte Bildformat und Speicherplatz prüfen."
+    }
     else -> "$PHOTO_ERROR Bitte Bildformat und Speicherplatz prüfen."
 }
 

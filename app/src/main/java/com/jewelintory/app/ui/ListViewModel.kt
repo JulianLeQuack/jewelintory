@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -64,7 +65,21 @@ class ListViewModel(
     /** Dialog "Sicherung empfohlen": einmal beim Start geprüft, solange dieses ViewModel lebt. */
     val backupReminder: StateFlow<Boolean> = reminderState
 
-    private val catalog = repository.items.map { items ->
+    private var firstLoad = true
+
+    private val catalog = repository.items.onEach { items ->
+        if (firstLoad) {
+            firstLoad = false
+            viewModelScope.launch(Dispatchers.IO) {
+                if (reminder.isDue(hasItems = items.isNotEmpty())) reminderState.value = true
+                try {
+                    repository.prune()
+                } catch (_: android.database.SQLException) {
+                    Log.w(TAG, "Fotobereinigung übersprungen")
+                }
+            }
+        }
+    }.map { items ->
         ListUiState(
             items = items,
             totalCount = items.size,
@@ -79,19 +94,7 @@ class ListViewModel(
             val shown = all.items.filtered(query, filter)
             all.copy(items = shown, shownValue = shown.totalEuro())
         }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUiState())
-
-    init {
-        viewModelScope.launch {
-            val due = withContext(Dispatchers.IO) { reminder.isDue(hasItems = repository.items.first().isNotEmpty()) }
-            if (due) reminderState.value = true
-            try {
-                repository.prune()
-            } catch (_: android.database.SQLException) {
-                Log.w(TAG, "Fotobereinigung übersprungen")
-            }
-        }
-    }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, ListUiState())
 
     /** "Später" (oder Dialog weggetippt): erst in 7 Tagen wieder erinnern. */
     fun postponeBackup() {
